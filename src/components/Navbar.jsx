@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Menu, X, Sun, Moon } from 'lucide-react';
+import { Menu, X, Sun, Moon, Smartphone } from 'lucide-react';
 import UrbanLogo from './UrbanLogo';
 
 export default function Navbar({
@@ -7,6 +7,8 @@ export default function Navbar({
   role,
   activeTab,
   theme = 'dark',
+  showInstall = false,
+  onInstallApp,
   onToggleTheme,
   onNavigate,
   onOpenLogin,
@@ -108,6 +110,18 @@ export default function Navbar({
             </button>
           )}
 
+          {showInstall && (
+            <button
+              type="button"
+              onClick={onInstallApp}
+              title="Install App Shortcut on Phone / Desktop"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#2C629E]/60 bg-[#162231] text-xs font-semibold text-[#7CC0FF] hover:bg-[#1C2D42] cursor-pointer transition-colors"
+            >
+              <Smartphone size={14} />
+              <span>Install App</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onToggleTheme}
@@ -131,6 +145,17 @@ export default function Navbar({
 
         {/* Mobile controls */}
         <div className="md:hidden flex items-center gap-1.5">
+          {showInstall && (
+            <button
+              type="button"
+              onClick={onInstallApp}
+              title="Install App Shortcut"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#2C629E]/60 bg-[#162231] text-[11px] font-semibold text-[#7CC0FF]"
+            >
+              <Smartphone size={14} />
+              <span>App</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleTheme}

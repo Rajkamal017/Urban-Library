@@ -76,6 +76,45 @@ export default function App() {
 
   const [loginOpen, setLoginOpen] = useState(false);
   const [joinNotice, setJoinNotice] = useState('');
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      window.navigator?.standalone === true
+    );
+  });
+
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const onInstalled = () => {
+      setInstallPrompt(null);
+      setIsStandalone(true);
+      setInstallGuideOpen(false);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (installPrompt) {
+      installPrompt.prompt();
+      const choice = await installPrompt.userChoice.catch(() => null);
+      if (choice?.outcome === 'accepted') {
+        setInstallPrompt(null);
+      }
+      return;
+    }
+    setInstallGuideOpen(true);
+  };
 
   const fetchOverview = useCallback(async () => {
     try {
@@ -167,6 +206,8 @@ export default function App() {
         role={role}
         activeTab={activeTab}
         theme={theme}
+        showInstall={!isStandalone}
+        onInstallApp={handleInstallApp}
         onToggleTheme={toggleTheme}
         onNavigate={handleNavigate}
         onOpenLogin={() => setLoginOpen(true)}
@@ -236,6 +277,61 @@ export default function App() {
         onClose={() => setLoginOpen(false)}
         onLoginSuccess={handleLoginSuccess}
       />
+
+      {installGuideOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setInstallGuideOpen(false)}
+        >
+          <div
+            className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-md w-full p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <img src="/icon-192.png" alt="Urban Library App Icon" className="w-10 h-10 rounded-xl" />
+                <div>
+                  <h3 className="text-base font-bold text-[#F4F2EE]">Add Urban Library Shortcut</h3>
+                  <p className="text-xs text-[#B0A99F]">Open directly from your home screen like an app</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInstallGuideOpen(false)}
+                className="text-xs text-[#B0A99F] hover:text-[#F4F2EE] cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs text-[#B0A99F]">
+              <div className="p-3.5 rounded-xl bg-[#0D0C0B] border border-[#2A2521] space-y-1">
+                <p className="font-semibold text-[#F0B04A]">Android (Chrome / Edge)</p>
+                <p>
+                  Tap the browser menu <strong className="text-[#F4F2EE]">⋮</strong> at top-right →
+                  select <strong className="text-[#F4F2EE]">Add to Home screen</strong> or{' '}
+                  <strong className="text-[#F4F2EE]">Install app</strong>.
+                </p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#0D0C0B] border border-[#2A2521] space-y-1">
+                <p className="font-semibold text-[#7CC0FF]">iPhone / iPad (Safari)</p>
+                <p>
+                  Tap the <strong className="text-[#F4F2EE]">Share</strong> button at the bottom →
+                  scroll down and tap <strong className="text-[#F4F2EE]">Add to Home Screen</strong>.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setInstallGuideOpen(false)}
+              className="btn-primary w-full py-2.5 text-sm cursor-pointer"
+            >
+              Got It
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
