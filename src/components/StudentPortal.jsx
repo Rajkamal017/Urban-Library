@@ -75,19 +75,6 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
     loadStudentData();
   }, [loadStudentData]);
 
-  if (loading || !data) {
-    return (
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-12 text-sm text-[#B0A99F]">
-        Loading student portal...
-      </div>
-    );
-  }
-
-  const { student, attendance, payments, settings } = data;
-  const firstName = student.name.split(' ')[0];
-  const isExpiringSoon = student.days_left >= 0 && student.days_left <= 5;
-  const isExpired = student.days_left < 0;
-
   const stopCamera = useCallback(async () => {
     if (scannerRef.current) {
       try {
@@ -134,6 +121,19 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
     },
     [studentId, qrInput, seatInput, data, loadStudentData, stopCamera]
   );
+
+  if (loading || !data) {
+    return (
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-12 text-sm text-[#B0A99F]">
+        Loading student portal...
+      </div>
+    );
+  }
+
+  const { student, attendance, payments, settings } = data;
+  const firstName = student.name.split(' ')[0];
+  const isExpiringSoon = student.days_left >= 0 && student.days_left <= 5;
+  const isExpired = student.days_left < 0;
 
   const startCameraScanner = async () => {
     setQrError('');
@@ -875,16 +875,16 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                 <div className="bg-[#0D0C0B] rounded-xl p-4 flex flex-col items-center gap-2.5 border border-[#2A2521]">
                   <div className="bg-white p-2.5 rounded-xl">
                     <QRCodeSVG
-                      value={`upi://pay?pa=${encodeURIComponent(
-                        settings.upi_id || 'urbanlibrary.dhanbad@upi'
-                      )}&pn=${encodeURIComponent('The Urban Library Dhanbad')}&am=${calcRenewAmount()}&cu=INR`}
-                      size={145}
-                      fgColor="#1D6FD1"
+                      value={`upi://pay?pa=${(settings.upi_id || '9835200368@slc').trim()}&pn=${encodeURIComponent(
+                        'The Urban Library Dhanbad'
+                      )}&am=${calcRenewAmount()}&cu=INR`}
+                      size={156}
+                      fgColor="#000000"
                     />
                   </div>
                   <p className="text-lg font-bold text-[#F4F2EE]">{formatRupee(calcRenewAmount())}</p>
                   <p className="text-xs text-[#7CC0FF] font-mono bg-[#171513] px-3 py-1 rounded-full border border-[#2A2521]">
-                    {settings.upi_id || 'urbanlibrary.dhanbad@upi'}
+                    {(settings.upi_id || '9835200368@slc').trim()}
                   </p>
                 </div>
 

@@ -13,8 +13,11 @@ import {
   X,
   Camera,
   Sparkles,
+  ShieldCheck,
+  HelpCircle,
+  ChevronDown,
 } from 'lucide-react';
-import { buildWhatsAppLink } from '../lib/api';
+import { buildWhatsAppLink, formatRupee } from '../lib/api';
 
 const DEFAULT_MAPS_URL =
   'https://www.google.com/maps/place/The+Urban+Library+dhanbad/@23.8052564,86.4432654,820m/data=!3m2!1e3!4b1!4m6!3m5!1s0x39f6bd36052a7209:0xf8761ad1b579bf4c!8m2!3d23.8052564!4d86.4432654!16s%2Fg%2F11njr3xfh0?entry=ttu&g_ep=EgoyMDI2MTIxNC4wIKXMDSoASAFQAw%3D%3D';
@@ -100,6 +103,34 @@ export default function PublicHome({
   const [heroPaused, setHeroPaused] = useState(false);
   const [landmarkTab, setLandmarkTab] = useState('banner'); // banner | building
   const [lightbox, setLightbox] = useState(null);
+  const [openFaq, setOpenFaq] = useState(0);
+
+  const faqs = [
+    {
+      q: 'Can I take a trial visit before joining?',
+      a: 'Yes! Visit us any day between 8:00 AM and 8:00 PM at Shrishti Arijit Enclave (or message us on WhatsApp) to inspect the AC hall, wooden cabins, lighting, and WiFi speed before registering.',
+    },
+    {
+      q: 'How does the security deposit refund work?',
+      a: `Your one-time security deposit (${formatRupee(
+        settings.security_deposit || 300
+      )}) is 100% refundable when you discontinue your membership, provided your locker key (if allotted) is returned and your desk is in good condition.`,
+    },
+    {
+      q: 'What are the locker charges and key rules?',
+      a: `Optional overhead personal lockers are available for ${formatRupee(
+        settings.locker_fee || 150
+      )}/month so you can safely leave your books overnight. Please keep your key safe; a lost key carries a nominal lock/key replacement fee.`,
+    },
+    {
+      q: 'What is the silence and phone call policy?',
+      a: 'Pin-drop silence is maintained inside the study hall at all times. Phones must stay on silent mode, and all voice or video calls should be taken outside the study hall near reception.',
+    },
+    {
+      q: 'Can I switch shifts or upgrade to Full Day later?',
+      a: 'Yes, you can switch between Morning and Evening shifts or upgrade to Full Day anytime (subject to seat availability) by paying the difference at the desk or during renewal.',
+    },
+  ];
 
   const mapsUrl = settings.maps_url || DEFAULT_MAPS_URL;
   const embedUrl = getEmbedMapUrl(mapsUrl);
@@ -388,6 +419,89 @@ export default function PublicHome({
           <span className="inline-flex items-center gap-1.5">
             <CheckCircle2 size={15} className="text-[#F0B04A]" /> CCTV Security & Separate Lunch Space
           </span>
+        </div>
+      </section>
+
+      {/* Library Rules & FAQs */}
+      <section className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 className="text-[18px] font-semibold text-[#F4F2EE] inline-flex items-center gap-2">
+              <HelpCircle size={18} className="text-[#F0B04A]" /> Library Rules & FAQs
+            </h2>
+            <p className="text-xs text-[#B0A99F] mt-0.5">
+              Clear guidelines for a calm, distraction-free study environment
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Core Rules */}
+          <div className="lg:col-span-5 card-surface p-5 space-y-4">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#F4F2EE]">
+              <ShieldCheck size={16} className="text-[#7CC0FF]" />
+              <span>House Rules for Focus</span>
+            </div>
+            <ul className="space-y-3 text-xs sm:text-[13px] text-[#B0A99F]">
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 size={15} className="text-[#F0B04A] shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-[#F4F2EE]">Pin-Drop Silence:</strong> Keep phones on
+                  silent mode; attend calls outside the study hall only.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 size={15} className="text-[#F0B04A] shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-[#F4F2EE]">Clean & Food-Free Desks:</strong> Use the
+                  separate lunch area for meals; sealed water bottles are welcome at desks.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 size={15} className="text-[#F0B04A] shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-[#F4F2EE]">QR Check-In & Check-Out:</strong> Scan the
+                  desk QR when arriving and leaving to log your study hours.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 size={15} className="text-[#F0B04A] shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-[#F4F2EE]">24/7 CCTV & Respectful Conduct:</strong>{' '}
+                  Safe, disciplined space trusted by competitive exam aspirants and parents.
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          {/* Interactive FAQ Accordion */}
+          <div className="lg:col-span-7 card-surface divide-y divide-[#2A2521] overflow-hidden">
+            {faqs.map((item, idx) => {
+              const isOpen = openFaq === idx;
+              return (
+                <div key={item.q}>
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaq(isOpen ? -1 : idx)}
+                    className="w-full px-5 py-4 text-left flex items-center justify-between gap-3 hover:bg-[#221E1B] transition-colors cursor-pointer"
+                  >
+                    <span className="text-sm font-semibold text-[#F4F2EE]">{item.q}</span>
+                    <ChevronDown
+                      size={16}
+                      className={`text-[#F0B04A] shrink-0 transition-transform duration-200 ${
+                        isOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div className="px-5 pb-4 text-xs sm:text-[13px] text-[#B0A99F] leading-relaxed">
+                      {item.a}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
 

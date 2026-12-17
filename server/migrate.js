@@ -30,7 +30,7 @@ const DEFAULT_SETTINGS = {
   registration_fee: '100',
   security_deposit: '300',
   locker_fee: '150',
-  upi_id: 'urbanlibrary.dhanbad@upi',
+  upi_id: '9835200368@slc',
   daily_qr_code: 'URBAN-DHANBAD-2026',
 };
 

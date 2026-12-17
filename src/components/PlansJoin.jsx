@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Check, Lock, X, Sparkles, ShieldCheck } from 'lucide-react';
+import { Check, Lock, X, Sparkles, ShieldCheck, Copy } from 'lucide-react';
 import { apiRequest, formatRupee } from '../lib/api';
 
 export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHome }) {
@@ -18,6 +18,7 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
   const [upiModalOpen, setUpiModalOpen] = useState(false);
   const [utrNumber, setUtrNumber] = useState('');
   const [upiError, setUpiError] = useState('');
+  const [copiedUpi, setCopiedUpi] = useState(false);
 
   const prices = useMemo(() => {
     const monthlyShift = Number(settings.price_monthly_shift || 700);
@@ -112,9 +113,10 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
     }
   };
 
-  const upiUri = `upi://pay?pa=${encodeURIComponent(
-    settings.upi_id || 'urbanlibrary.dhanbad@upi'
-  )}&pn=${encodeURIComponent('The Urban Library Dhanbad')}&am=${prices.total}&cu=INR`;
+  const upiId = (settings.upi_id || '9835200368@slc').trim();
+  const upiUri = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(
+    'The Urban Library Dhanbad'
+  )}&am=${prices.total}&cu=INR`;
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 space-y-8">
@@ -409,12 +411,25 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
 
             <div className="bg-[#0D0C0B] rounded-xl p-5 flex flex-col items-center gap-3 border border-[#2A2521]">
               <div className="bg-white p-3 rounded-xl">
-                <QRCodeSVG value={upiUri} size={160} fgColor="#1D6FD1" />
+                <QRCodeSVG value={upiUri} size={172} fgColor="#000000" />
               </div>
               <p className="text-xl font-bold text-[#F4F2EE]">{formatRupee(prices.total)}</p>
-              <p className="text-xs text-[#7CC0FF] font-mono bg-[#171513] px-3 py-1 rounded-full border border-[#2A2521]">
-                {settings.upi_id || 'urbanlibrary.dhanbad@upi'}
-              </p>
+              <div className="flex items-center gap-2">
+                <p className="text-xs text-[#7CC0FF] font-mono bg-[#171513] px-3 py-1 rounded-full border border-[#2A2521]">
+                  {upiId}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(upiId);
+                    setCopiedUpi(true);
+                    setTimeout(() => setCopiedUpi(false), 2000);
+                  }}
+                  className="text-xs px-2.5 py-1 rounded-full border border-[#2A2521] bg-[#171513] text-[#F0B04A] hover:bg-[#221E1B] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Copy size={12} /> {copiedUpi ? 'Copied' : 'Copy'}
+                </button>
+              </div>
             </div>
 
             <div className="space-y-1.5">
