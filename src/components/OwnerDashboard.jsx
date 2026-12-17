@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   IndianRupee,
@@ -15,6 +15,7 @@ import {
   Download,
   KeyRound,
   Copy,
+  RefreshCw,
 } from 'lucide-react';
 import {
   apiRequest,
@@ -34,7 +35,10 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
   const [payments, setPayments] = useState([]);
   const [lockers, setLockers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [toast, setToast] = useState('');
+  const syncInFlightRef = useRef(false);
 
   // Students filters
   const [search, setSearch] = useState('');
@@ -83,7 +87,10 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
   const [copiedPin, setCopiedPin] = useState(false);
   const [settingsForm, setSettingsForm] = useState(null);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async ({ silent = false, syncSettings = true } = {}) => {
+    if (syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
+    if (!silent) setRefreshing(true);
     try {
       const [dRes, sRes, seatRes, pRes, lRes] = await Promise.all([
         apiRequest('/owner/dashboard'),
@@ -97,17 +104,42 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
       setSeatsData(seatRes);
       setPayments(pRes.payments || []);
       setLockers(lRes.lockers || []);
-      setSettingsForm(dRes.settings);
+      setSettingsForm((prev) => (!prev || syncSettings ? dRes.settings : prev));
+      setLastSyncedAt(new Date());
     } catch (err) {
-      setToast(err.message);
+      if (!silent) setToast(err.message);
     } finally {
+      syncInFlightRef.current = false;
       setLoading(false);
+      if (!silent) setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    const silentRefresh = () => {
+      if (document.visibilityState === 'visible') {
+        loadAll({ silent: true, syncSettings: false });
+      }
+    };
+
+    const intervalId = window.setInterval(silentRefresh, 15000);
+    window.addEventListener('focus', silentRefresh);
+    document.addEventListener('visibilitychange', silentRefresh);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', silentRefresh);
+      document.removeEventListener('visibilitychange', silentRefresh);
+    };
+  }, [loadAll]);
+
+  useEffect(() => {
+    loadAll({ silent: true, syncSettings: false });
+  }, [activeTab, loadAll]);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -526,6 +558,31 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#B0A99F]">
+        <div className="inline-flex items-center gap-2">
+          <span className="h-2 w-2 rounded-full bg-[#38B778] animate-pulse" />
+          <span>
+            Live auto-sync (15s)
+            {lastSyncedAt
+              ? ` · Updated ${lastSyncedAt.toLocaleTimeString('en-IN', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                })}`
+              : ''}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => loadAll({ silent: false, syncSettings: activeTab !== 'owner-settings' })}
+          disabled={refreshing}
+          className="btn-outline px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+        >
+          <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
+          {refreshing ? 'Refreshing...' : 'Refresh'}
+        </button>
+      </div>
+
       {toast && (
         <div className="p-3.5 rounded-xl bg-[#201B14] border border-[#E5A038]/50 flex items-center justify-between gap-3">
           <span className="text-sm text-[#F0B04A] font-medium">{toast}</span>
