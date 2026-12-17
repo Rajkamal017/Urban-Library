@@ -63,7 +63,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
   if (loading || !data) {
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 text-sm text-[#B0A99F]">
-        Student portal load ho raha hai...
+        Loading student portal...
       </div>
     );
   }
@@ -109,8 +109,8 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
       setRenewOpen(false);
       setToast(
         paymentMode === 'Online'
-          ? 'Plan renew ho gaya! Payment successful.'
-          : 'Renewal request submit ho gayi. Counter par cash jama karein.'
+          ? 'Plan renewed! Payment successful.'
+          : 'Renewal request submitted. Please pay cash at the counter.'
       );
       await loadStudentData();
     } catch (err) {
@@ -152,7 +152,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
             onClick={onDismissNotice}
             className="text-xs text-[#F0B04A] underline cursor-pointer shrink-0"
           >
-            Band karein
+            Dismiss
           </button>
         </div>
       )}
@@ -174,9 +174,9 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
         <div className="p-4 rounded-xl bg-amber-950/50 border border-amber-700/50 flex items-start gap-3">
           <AlertCircle size={18} className="text-amber-400 mt-0.5 shrink-0" />
           <div className="text-sm text-amber-200">
-            <p className="font-semibold">Counter par cash jama karna baaki hai</p>
+            <p className="font-semibold">Cash payment pending at counter</p>
             <p className="text-xs mt-0.5 text-amber-300/90">
-              Library counter par apna cash payment verify karwayein taaki aapki membership active ho sake.
+              Please pay and verify your cash fee at the library counter to activate your membership.
             </p>
           </div>
         </div>
@@ -188,7 +188,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 className="text-3xl font-bold tracking-tight text-[#F4F2EE]">
-                Namaste, {firstName}
+                Welcome, {firstName}
               </h1>
               <p className="text-[14px] text-[#B0A99F] mt-1">
                 {student.exam_goal} · Mobile: {student.phone}
@@ -197,20 +197,20 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
             </div>
             {attendance.checked_in_today && (
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold bg-[#201B14] text-[#F0B04A] border border-[#E5A038] px-3 py-1.5 rounded-full self-start">
-                <CheckCircle2 size={14} /> Aaj Present ({attendance.last_check_in?.check_in_time})
+                <CheckCircle2 size={14} /> Present Today ({attendance.last_check_in?.check_in_time})
               </span>
             )}
           </div>
 
           {/* Aapki membership */}
           <section className="space-y-3.5">
-            <h2 className="text-[17px] font-semibold text-[#F4F2EE]">Aapki membership</h2>
+            <h2 className="text-[17px] font-semibold text-[#F4F2EE]">Your Membership</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="card-selected p-5">
                 <p className="text-[13px] text-[#B0A99F]">Plan</p>
                 <p className="text-[20px] font-bold text-[#F4F2EE] mt-1">
                   {student.plan_type === 'quarterly'
-                    ? `3 Mahine · ${student.shift}`
+                    ? `3 Months · ${student.shift}`
                     : `Monthly · ${student.shift}`}
                 </p>
                 <p className="text-xs text-[#F0B04A] mt-1 font-medium">
@@ -233,18 +233,18 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                   }`}
                 >
                   {isExpired
-                    ? `${Math.abs(student.days_left)} din pehle khatam hua`
-                    : `${student.days_left} din baaki hain`}
+                    ? `Expired ${Math.abs(student.days_left)} days ago`
+                    : `${student.days_left} days remaining`}
                 </p>
               </div>
 
               <div className="card-surface p-5">
                 <p className="text-[13px] text-[#B0A99F]">Locker</p>
                 <p className="text-[20px] font-bold text-[#F4F2EE] mt-1">
-                  {student.locker_no ? `No. ${String(student.locker_no).padStart(2, '0')}` : 'Nahi liya'}
+                  {student.locker_no ? `No. ${String(student.locker_no).padStart(2, '0')}` : 'Not Assigned'}
                 </p>
                 <p className="text-xs text-[#7D766D] mt-1">
-                  {student.locker_no ? 'Personal key allotted' : 'Counter se add kar sakte hain'}
+                  {student.locker_no ? 'Personal key allotted' : 'Available on request at counter'}
                 </p>
               </div>
             </div>
@@ -262,8 +262,8 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
               >
                 <QrCode size={16} />
                 {attendance.checked_in_today
-                  ? 'Aaj Attendance Marked ✓'
-                  : 'Attendance: QR scan karein'}
+                  ? 'Marked Present Today ✓'
+                  : 'Attendance: Scan QR'}
               </button>
 
               <button
@@ -272,21 +272,21 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                 className="btn-outline px-5 py-2.5 text-[14px] inline-flex items-center gap-2 cursor-pointer"
               >
                 <RefreshCw size={15} />
-                Plan renew karein
+                Renew Plan
               </button>
             </div>
           </section>
 
-          {/* Is mahine */}
+          {/* This Month */}
           <section className="space-y-3.5">
-            <h2 className="text-[17px] font-semibold text-[#F4F2EE]">Is mahine</h2>
+            <h2 className="text-[17px] font-semibold text-[#F4F2EE]">This Month</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="card-surface p-5">
                 <p className="text-[13px] text-[#B0A99F]">Present days</p>
                 <p className="text-[22px] font-bold text-[#F4F2EE] mt-1">
                   {attendance.present_days} days
                 </p>
-                <p className="text-xs text-[#7D766D] mt-1">Is mahine ki kul haziri</p>
+                <p className="text-xs text-[#7D766D] mt-1">Total check-ins this month</p>
               </div>
 
               <div className="card-surface p-5">
@@ -296,12 +296,12 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                     ? `${formatDateIndian(attendance.last_check_in.date)}, ${
                         attendance.last_check_in.check_in_time
                       }`
-                    : 'Abhi tak nahi'}
+                    : 'No check-ins yet'}
                 </p>
                 <p className="text-xs text-[#7D766D] mt-1">
                   {attendance.last_check_in?.seat_used
-                    ? `Seat #${attendance.last_check_in.seat_used} par baithe`
-                    : 'QR scan se check-in hota hai'}
+                    ? `Seated at #${attendance.last_check_in.seat_used}`
+                    : 'Check in by scanning desk QR'}
                 </p>
               </div>
 
@@ -309,9 +309,9 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                 <div>
                   <p className="text-[13px] text-[#B0A99F]">Expiry reminder</p>
                   <p className="text-[19px] font-bold text-[#F4F2EE] mt-1">
-                    {student.whatsapp_reminder ? 'WhatsApp par' : 'Band hai'}
+                    {student.whatsapp_reminder ? 'On WhatsApp' : 'Disabled'}
                   </p>
-                  <p className="text-xs text-[#7D766D] mt-1">3 din pehle message milega</p>
+                  <p className="text-xs text-[#7D766D] mt-1">Sent 3 days before expiry</p>
                 </div>
                 <button
                   type="button"
@@ -331,11 +331,11 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
           {/* Recent Attendance Log */}
           <section className="space-y-3">
             <h2 className="text-[16px] font-semibold text-[#F4F2EE] inline-flex items-center gap-2">
-              <CalendarDays size={16} className="text-[#F0B04A]" /> Haal ki Attendance
+              <CalendarDays size={16} className="text-[#F0B04A]" /> Recent Attendance
             </h2>
             <div className="card-surface overflow-hidden">
               {attendance.history.length === 0 ? (
-                <p className="p-5 text-sm text-[#B0A99F]">Abhi koi check-in record nahi hai.</p>
+                <p className="p-5 text-sm text-[#B0A99F]">No attendance records yet.</p>
               ) : (
                 <div className="divide-y divide-[#2A2521]">
                   {attendance.history.slice(0, 6).map((row) => (
@@ -372,15 +372,15 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
         <section className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h1 className="text-2xl font-bold text-[#F4F2EE]">Aapke Payments</h1>
-              <p className="text-sm text-[#B0A99F]">Saari fees receipts aur payment history</p>
+              <h1 className="text-2xl font-bold text-[#F4F2EE]">Your Payments</h1>
+              <p className="text-sm text-[#B0A99F]">All fee receipts and payment history</p>
             </div>
             <button
               type="button"
               onClick={() => setRenewOpen(true)}
               className="btn-primary px-4 py-2 text-sm cursor-pointer self-start"
             >
-              + Naya Payment / Renew
+              + New Payment / Renew
             </button>
           </div>
 
@@ -442,44 +442,44 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
         <section className="space-y-5">
           <div>
             <h1 className="text-2xl font-bold text-[#F4F2EE]">Locker Facility</h1>
-            <p className="text-sm text-[#B0A99F]">Apni kitaabein aur saman surakshit rakhein</p>
+            <p className="text-sm text-[#B0A99F]">Keep your books and belongings safe</p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="card-selected p-6 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-sm text-[#B0A99F]">Aapka Locker</span>
+                <span className="text-sm text-[#B0A99F]">Your Locker</span>
                 <Lock size={18} className="text-[#F0B04A]" />
               </div>
               <p className="text-3xl font-bold text-[#F4F2EE]">
                 {student.locker_no
                   ? `Locker No. ${String(student.locker_no).padStart(2, '0')}`
-                  : 'Abhi allot nahi hai'}
+                  : 'Not Assigned'}
               </p>
               <p className="text-xs text-[#B0A99F]">
                 {student.locker_no
-                  ? `Monthly charge: ${formatRupee(settings.locker_fee || 150)}/mahina`
-                  : `Sirf ${formatRupee(settings.locker_fee || 150)}/mahina mein locker le sakte hain`}
+                  ? `Monthly charge: ${formatRupee(settings.locker_fee || 150)}/month`
+                  : `Add a personal locker for just ${formatRupee(settings.locker_fee || 150)}/month`}
               </p>
             </div>
 
             <div className="card-surface p-6 flex flex-col justify-between gap-4">
               <div className="space-y-1">
-                <p className="text-sm font-semibold text-[#F4F2EE]">Locker request ya badlav?</p>
+                <p className="text-sm font-semibold text-[#F4F2EE]">Request or change a locker?</p>
                 <p className="text-xs text-[#B0A99F]">
-                  Naya locker lene, key replacement, ya locker band karwane ke liye desk par WhatsApp karein.
+                  Message the library desk on WhatsApp to request a new locker, key replacement, or release.
                 </p>
               </div>
               <a
                 href={buildWhatsAppLink(
                   settings.whatsapp || '919876543210',
-                  `Namaste! Main ${student.name} (${student.phone}) hoon. Mujhe library locker ke baare mein baat karni hai.`
+                  `Hello! I am ${student.name} (${student.phone}). I would like to inquire about a library locker.`
                 )}
                 target="_blank"
                 rel="noreferrer"
                 className="btn-outline px-4 py-2 text-sm inline-flex items-center justify-center gap-2 self-start"
               >
-                <MessageCircle size={15} /> Owner ko WhatsApp karein
+                <MessageCircle size={15} /> Message Owner on WhatsApp
               </a>
             </div>
           </div>
@@ -493,7 +493,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-[#F4F2EE]">Attendance Check-in</h3>
-                <p className="text-xs text-[#B0A99F]">Library gate par laga QR scan karein</p>
+                <p className="text-xs text-[#B0A99F]">Scan the QR code displayed at the library desk</p>
               </div>
               <button
                 type="button"
@@ -528,7 +528,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-[#B0A99F] mb-1">
-                    Aaj ki Seat No. (optional)
+                    Today's Seat No. (optional)
                   </label>
                   <input
                     type="number"
@@ -563,7 +563,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                   onClick={() => handleCheckIn(qrInput)}
                   className="btn-outline w-full py-2 text-sm cursor-pointer"
                 >
-                  Code se Check-in karein
+                  Check in with Code
                 </button>
               )}
             </div>
@@ -576,7 +576,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-md w-full p-6 space-y-5 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-[#F4F2EE]">Plan renew karein</h3>
+              <h3 className="text-lg font-bold text-[#F4F2EE]">Renew Plan</h3>
               <button
                 type="button"
                 onClick={() => setRenewOpen(false)}
@@ -587,12 +587,12 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
             </div>
 
             <div className="space-y-3">
-              <label className="block text-xs font-medium text-[#B0A99F]">Plan chunein</label>
+              <label className="block text-xs font-medium text-[#B0A99F]">Select a plan</label>
               <div className="grid grid-cols-1 gap-2">
                 {[
-                  { id: 'monthly_shift', title: 'Monthly · Shift wise', price: settings.price_monthly_shift },
-                  { id: 'monthly_full', title: 'Monthly · Full day', price: settings.price_monthly_full },
-                  { id: 'quarterly', title: '3 mahine ya zyada', price: settings.price_quarterly },
+                  { id: 'monthly_shift', title: 'Monthly · Shift Wise', price: settings.price_monthly_shift },
+                  { id: 'monthly_full', title: 'Monthly · Full Day', price: settings.price_monthly_full },
+                  { id: 'quarterly', title: '3 Months Saver', price: settings.price_quarterly },
                 ].map((opt) => (
                   <button
                     key={opt.id}
@@ -628,7 +628,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
 
             <label className="flex items-center justify-between p-3.5 rounded-xl border border-[#2A2521] bg-[#111513] cursor-pointer">
               <span className="text-sm text-[#F4F2EE]">
-                Locker add/continue karein ({formatRupee(settings.locker_fee || 150)}/mo)
+                Include personal locker ({formatRupee(settings.locker_fee || 150)}/mo)
               </span>
               <input
                 type="checkbox"
@@ -652,7 +652,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                 onClick={() => handleRenew('Online')}
                 className="btn-primary flex-1 py-2.5 text-sm cursor-pointer disabled:opacity-60"
               >
-                Online pay karein
+                Pay Online
               </button>
               <button
                 type="button"
@@ -660,7 +660,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                 onClick={() => handleRenew('Cash')}
                 className="btn-outline flex-1 py-2.5 text-sm cursor-pointer disabled:opacity-60"
               >
-                Counter par cash dunga
+                Pay Cash at Counter
               </button>
             </div>
           </div>

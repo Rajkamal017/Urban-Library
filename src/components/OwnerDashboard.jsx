@@ -104,7 +104,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
   if (loading || !dash) {
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 text-sm text-[#B0A99F]">
-        Owner dashboard load ho raha hai...
+        Loading owner dashboard...
       </div>
     );
   }
@@ -114,7 +114,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
   const handleApprovePending = async (paymentId) => {
     try {
       await apiRequest(`/owner/payments/${paymentId}/approve`, { method: 'POST' });
-      showToast('Cash payment received mark ho gaya!');
+      showToast('Cash payment marked as received!');
       await loadAll();
     } catch (err) {
       showToast(err.message);
@@ -135,7 +135,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
         }),
       });
       setCashModalOpen(false);
-      showToast('Cash payment entry save ho gayi!');
+      showToast('Cash payment entry saved!');
       await loadAll();
     } catch (err) {
       showToast(err.message);
@@ -167,7 +167,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
         payment_mode: 'Cash',
         payment_status: 'paid',
       });
-      showToast('Naya student add ho gaya!');
+      showToast('New student added!');
       await loadAll();
     } catch (err) {
       showToast(err.message);
@@ -192,7 +192,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
         }),
       });
       setEditStu(null);
-      showToast('Student details update ho gayi.');
+      showToast('Student details updated.');
       await loadAll();
     } catch (err) {
       showToast(err.message);
@@ -200,10 +200,10 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
   };
 
   const handleDeleteStudent = async (stu) => {
-    if (!window.confirm(`${stu.name} ko library list se hatayein?`)) return;
+    if (!window.confirm(`Remove ${stu.name} from the library?`)) return;
     try {
       await apiRequest(`/owner/students/${stu.id}`, { method: 'DELETE' });
-      showToast(`${stu.name} hata diya gaya.`);
+      showToast(`${stu.name} removed.`);
       await loadAll();
     } catch (err) {
       showToast(err.message);
@@ -213,7 +213,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
   const handleManualCheckin = async (stu) => {
     try {
       await apiRequest(`/owner/students/${stu.id}/checkin`, { method: 'POST' });
-      showToast(`${stu.name} aaj present mark ho gaye.`);
+      showToast(`${stu.name} marked present today.`);
       await loadAll();
     } catch (err) {
       showToast(err.message);
@@ -228,7 +228,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
         body: JSON.stringify({ student_id: lockerAssignee ? Number(lockerAssignee) : null }),
       });
       setSelectedLocker(null);
-      showToast('Locker status update ho gaya.');
+      showToast('Locker status updated.');
       await loadAll();
     } catch (err) {
       showToast(err.message);
@@ -242,7 +242,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
         method: 'PUT',
         body: JSON.stringify(settingsForm),
       });
-      showToast('Library settings save ho gayi!');
+      showToast('Library settings saved!');
       onSettingsUpdated(res.settings);
       await loadAll();
     } catch (err) {
@@ -311,7 +311,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
         <>
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
             <div>
-              <h1 className="text-3xl font-bold tracking-tight text-[#F4F2EE]">Aaj ka hisaab</h1>
+              <h1 className="text-3xl font-bold tracking-tight text-[#F4F2EE]">Today's Summary</h1>
               <p className="text-[14px] text-[#B0A99F] mt-1">Owner dashboard</p>
             </div>
             <button
@@ -323,7 +323,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
             </button>
           </div>
 
-          {/* Row 1: Seats & Aaj Present */}
+          {/* Row 1: Seats & Present Today */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <button
               type="button"
@@ -334,7 +334,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
               <p className="text-[22px] font-bold text-[#F4F2EE] mt-1">
                 {metrics.morning_occupied} / {metrics.total_morning_seats}
               </p>
-              <p className="text-xs text-[#7D766D] mt-1">{metrics.morning_available} seats khali</p>
+              <p className="text-xs text-[#7D766D] mt-1">{metrics.morning_available} seats available</p>
             </button>
 
             <button
@@ -346,19 +346,19 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
               <p className="text-[22px] font-bold text-[#F4F2EE] mt-1">
                 {metrics.evening_occupied} / {metrics.total_evening_seats}
               </p>
-              <p className="text-xs text-[#7D766D] mt-1">{metrics.evening_available} seats khali</p>
+              <p className="text-xs text-[#7D766D] mt-1">{metrics.evening_available} seats available</p>
             </button>
 
             <div className="card-surface p-5">
-              <p className="text-[13px] text-[#B0A99F]">Aaj present</p>
+              <p className="text-[13px] text-[#B0A99F]">Present today</p>
               <p className="text-[22px] font-bold text-[#F4F2EE] mt-1">{metrics.today_present}</p>
               <p className="text-xs text-[#F0B04A] mt-1 font-medium">QR + Desk check-ins</p>
             </div>
           </div>
 
-          {/* Paisa (is mahine) */}
+          {/* Revenue (This Month) */}
           <section className="space-y-3">
-            <h2 className="text-[17px] font-semibold text-[#F4F2EE]">Paisa (is mahine)</h2>
+            <h2 className="text-[17px] font-semibold text-[#F4F2EE]">Revenue (This Month)</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <button
                 type="button"
@@ -390,9 +390,9 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
             </div>
           </section>
 
-          {/* Dhyan dein */}
+          {/* Needs Attention */}
           <section className="space-y-3">
-            <h2 className="text-[17px] font-semibold text-[#F4F2EE]">Dhyan dein</h2>
+            <h2 className="text-[17px] font-semibold text-[#F4F2EE]">Needs Attention</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <button
                 type="button"
@@ -416,7 +416,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                 }}
                 className="card-surface p-5 text-left hover:border-amber-600/70 transition-colors cursor-pointer"
               >
-                <p className="text-[13px] text-[#B0A99F]">Plan khatam hone wale</p>
+                <p className="text-[13px] text-[#B0A99F]">Expiring soon</p>
                 <p className="text-[21px] font-bold text-[#F4F2EE] mt-1">
                   {metrics.expiring_soon_count} students
                 </p>
@@ -427,7 +427,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                 onClick={() => onNavigate('owner-lockers')}
                 className="card-surface p-5 text-left hover:border-[#E5A038] transition-colors cursor-pointer"
               >
-                <p className="text-[13px] text-[#B0A99F]">Khali lockers</p>
+                <p className="text-[13px] text-[#B0A99F]">Available lockers</p>
                 <p className="text-[21px] font-bold text-[#F4F2EE] mt-1">
                   {metrics.available_lockers}
                 </p>
@@ -442,14 +442,14 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
               onClick={() => openCashEntryFor('')}
               className="btn-primary px-5 py-2.5 text-[14px] inline-flex items-center gap-2 cursor-pointer"
             >
-              <IndianRupee size={15} /> Cash payment entry
+              <IndianRupee size={15} /> Record Cash Payment
             </button>
             <button
               type="button"
               onClick={() => setAddStuOpen(true)}
               className="btn-outline px-5 py-2.5 text-[14px] inline-flex items-center gap-2 cursor-pointer"
             >
-              <UserPlus size={15} /> Student add karein
+              <UserPlus size={15} /> Add Student
             </button>
           </div>
 
@@ -460,7 +460,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                 Pending Cash Approvals ({pending_payments.length})
               </h3>
               {pending_payments.length === 0 ? (
-                <p className="text-xs text-[#7D766D]">Koi pending cash request nahi hai.</p>
+                <p className="text-xs text-[#7D766D]">No pending cash requests.</p>
               ) : (
                 <div className="divide-y divide-[#2A2521]">
                   {pending_payments.map((p) => (
@@ -486,10 +486,10 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
 
             <div className="card-surface p-5 space-y-3">
               <h3 className="text-[15px] font-semibold text-[#F4F2EE]">
-                Plan Khatam Hone Wale (7 din ke andar)
+                Expiring Soon (Within 7 Days)
               </h3>
               {expiring_soon.length === 0 ? (
-                <p className="text-xs text-[#7D766D]">Agle 7 din mein koi plan khatam nahi ho raha.</p>
+                <p className="text-xs text-[#7D766D]">No plans expiring in the next 7 days.</p>
               ) : (
                 <div className="divide-y divide-[#2A2521]">
                   {expiring_soon.map((s) => (
@@ -498,16 +498,16 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                         <p className="text-sm font-semibold text-[#F4F2EE]">{s.name}</p>
                         <p className="text-xs text-amber-400 font-medium">
                           {s.days_left === 0
-                            ? 'Aaj khatam ho raha hai'
-                            : `${s.days_left} din baaki (${formatDateIndian(s.valid_till)})`}
+                            ? 'Expires today'
+                            : `${s.days_left} days left (${formatDateIndian(s.valid_till)})`}
                         </p>
                       </div>
                       <a
                         href={buildWhatsAppLink(
                           s.phone,
-                          `Namaste ${s.name}! ${settings.library_name} mein aapka ${s.shift} plan ${formatDateIndian(
+                          `Hello ${s.name}! Your ${s.shift} plan at ${settings.library_name} expires on ${formatDateIndian(
                             s.valid_till
-                          )} ko khatam ho raha hai. Time par renew karwa lein.`
+                          )}. Please renew on time to keep your seat.`
                         )}
                         target="_blank"
                         rel="noreferrer"
@@ -522,13 +522,13 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
             </div>
           </div>
 
-          {/* Aaj ke Check-ins */}
+          {/* Today's Live Check-ins */}
           <div className="card-surface p-5 space-y-3">
             <h3 className="text-[15px] font-semibold text-[#F4F2EE]">
-              Aaj ke Live Check-ins ({recent_checkins.length})
+              Live Check-ins Today ({recent_checkins.length})
             </h3>
             {recent_checkins.length === 0 ? (
-              <p className="text-xs text-[#7D766D]">Aaj abhi kisi ne check-in nahi kiya.</p>
+              <p className="text-xs text-[#7D766D]">No students have checked in yet today.</p>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {recent_checkins.map((c) => (
@@ -554,14 +554,14 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 className="text-2xl font-bold text-[#F4F2EE]">Students ({students.length})</h1>
-              <p className="text-sm text-[#B0A99F]">Sabhi members ki jankari, attendance aur fees</p>
+              <p className="text-sm text-[#B0A99F]">Member directory, attendance, and fee status</p>
             </div>
             <button
               type="button"
               onClick={() => setAddStuOpen(true)}
               className="btn-primary px-4 py-2 text-sm inline-flex items-center gap-1.5 self-start cursor-pointer"
             >
-              <UserPlus size={15} /> Student add karein
+              <UserPlus size={15} /> Add Student
             </button>
           </div>
 
@@ -572,7 +572,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Naam, mobile ya exam se khojein..."
+                placeholder="Search by name, mobile, or exam..."
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#2A2521] bg-[#171513] text-[#F4F2EE] placeholder:text-[#5F6C63] text-sm focus:outline-none focus:border-[#E5A038]"
               />
             </div>
@@ -721,10 +721,10 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
             </div>
             <div className="flex gap-1.5">
               {[
-                { id: 'all', label: 'Sabhi Shifts' },
+                { id: 'all', label: 'All Shifts' },
                 { id: 'Morning', label: 'Morning' },
                 { id: 'Evening', label: 'Evening' },
-                { id: 'present', label: 'Aaj Present' },
+                { id: 'present', label: 'Present Today' },
               ].map((t) => (
                 <button
                   key={t.id}
@@ -776,11 +776,11 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                   <div className="mt-2 space-y-0.5 text-[11px] text-[#B0A99F]">
                     <p className="truncate">
                       <span className="opacity-70">AM:</span>{' '}
-                      {seat.morning_holder ? seat.morning_holder.name.split(' ')[0] : 'Khali'}
+                      {seat.morning_holder ? seat.morning_holder.name.split(' ')[0] : 'Empty'}
                     </p>
                     <p className="truncate">
                       <span className="opacity-70">PM:</span>{' '}
-                      {seat.evening_holder ? seat.evening_holder.name.split(' ')[0] : 'Khali'}
+                      {seat.evening_holder ? seat.evening_holder.name.split(' ')[0] : 'Empty'}
                     </p>
                   </div>
                 </div>
@@ -798,7 +798,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
               <h1 className="text-2xl font-bold text-[#F4F2EE]">Payments Ledger</h1>
               <p className="text-sm text-[#B0A99F]">
                 Online: {formatRupee(metrics.online_this_month)} · Cash:{' '}
-                {formatRupee(metrics.cash_this_month)} (is mahine)
+                {formatRupee(metrics.cash_this_month)} (this month)
               </p>
             </div>
             <button
@@ -806,7 +806,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
               onClick={() => openCashEntryFor('')}
               className="btn-primary px-4 py-2 text-sm inline-flex items-center gap-1.5 self-start cursor-pointer"
             >
-              <IndianRupee size={15} /> Cash payment entry
+              <IndianRupee size={15} /> Record Cash Payment
             </button>
           </div>
 
@@ -890,7 +890,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
           <div>
             <h1 className="text-2xl font-bold text-[#F4F2EE]">Lockers ({lockers.length})</h1>
             <p className="text-sm text-[#B0A99F]">
-              {metrics.available_lockers} khali lockers available · Click karke assign ya khali karein
+              {metrics.available_lockers} lockers available · Click any locker to assign or release
             </p>
           </div>
 
@@ -916,7 +916,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                     <Lock size={14} className={occupied ? 'text-[#F0B04A]' : 'text-[#7D766D]'} />
                   </div>
                   <p className="text-xs mt-2 truncate font-medium text-[#B0A99F]">
-                    {occupied ? l.student_name : 'Khali'}
+                    {occupied ? l.student_name : 'Available'}
                   </p>
                 </button>
               );
@@ -931,7 +931,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
           <div>
             <h1 className="text-2xl font-bold text-[#F4F2EE]">Library Settings</h1>
             <p className="text-sm text-[#B0A99F]">
-              Timings, fees, address aur seat capacity yahan se badlein
+              Manage timings, fees, address, and seat capacity here
             </p>
           </div>
 
@@ -1014,7 +1014,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">3 Mahine Plan Price (₹)</label>
+                <label className="block text-xs font-medium text-[#B0A99F] mb-1">3 Months Saver Price (₹)</label>
                 <input
                   type="number"
                   value={settingsForm.price_quarterly || ''}
@@ -1052,7 +1052,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
             </div>
 
             <button type="submit" className="btn-primary px-6 py-2.5 text-sm inline-flex items-center gap-2 cursor-pointer">
-              <Save size={15} /> Settings Save karein
+              <Save size={15} /> Save Settings
             </button>
           </form>
         </section>
@@ -1066,7 +1066,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
             className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-md w-full p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-[#F4F2EE]">Cash payment entry</h3>
+              <h3 className="text-lg font-bold text-[#F4F2EE]">Record Cash Payment</h3>
               <button
                 type="button"
                 onClick={() => setCashModalOpen(false)}
@@ -1077,7 +1077,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#B0A99F] mb-1">Student chunein</label>
+              <label className="block text-xs font-medium text-[#B0A99F] mb-1">Select Student</label>
               <select
                 required
                 value={cashForm.student_id}
@@ -1111,9 +1111,9 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                   onChange={(e) => setCashForm({ ...cashForm, months: e.target.value })}
                   className={inputCls}
                 >
-                  <option value="1">1 Mahina</option>
-                  <option value="3">3 Mahine</option>
-                  <option value="6">6 Mahine</option>
+                  <option value="1">1 Month</option>
+                  <option value="3">3 Months</option>
+                  <option value="6">6 Months</option>
                 </select>
               </div>
             </div>
@@ -1135,7 +1135,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                 onChange={(e) => setCashForm({ ...cashForm, extend_plan: e.target.checked })}
                 className="accent-[#E5A038]"
               />
-              Valid till date automatically aage badhayein
+              Automatically extend validity date
             </label>
 
             <button type="submit" className="btn-primary w-full py-2.5 text-sm cursor-pointer">
@@ -1153,7 +1153,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
             className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-lg w-full p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-[#F4F2EE]">Student add karein</h3>
+              <h3 className="text-lg font-bold text-[#F4F2EE]">Add Student</h3>
               <button
                 type="button"
                 onClick={() => setAddStuOpen(false)}
@@ -1165,7 +1165,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Naam *</label>
+                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Full Name *</label>
                 <input
                   type="text"
                   required
@@ -1201,9 +1201,9 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                   onChange={(e) => setAddForm({ ...addForm, plan_type: e.target.value })}
                   className={inputCls}
                 >
-                  <option value="monthly_shift">Monthly · Shift wise</option>
-                  <option value="monthly_full">Monthly · Full day</option>
-                  <option value="quarterly">3 mahine ya zyada</option>
+                  <option value="monthly_shift">Monthly · Shift Wise</option>
+                  <option value="monthly_full">Monthly · Full Day</option>
+                  <option value="quarterly">3 Months Saver</option>
                 </select>
               </div>
               <div>
@@ -1284,7 +1284,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
 
             <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2">
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Naam</label>
+                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Full Name</label>
                 <input
                   type="text"
                   value={editStu.name}
@@ -1366,14 +1366,14 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
 
             <div>
               <label className="block text-xs font-medium text-[#B0A99F] mb-1">
-                Student ko allot karein (ya Khali chhodein)
+                Assign to Student (or leave Available)
               </label>
               <select
                 value={lockerAssignee}
                 onChange={(e) => setLockerAssignee(e.target.value)}
                 className={inputCls}
               >
-                <option value="">-- Khali Rakhein (Unassign) --</option>
+                <option value="">-- Release Locker (Available) --</option>
                 {students.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name} ({s.phone})
@@ -1407,7 +1407,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
             </div>
             <h3 className="text-xl font-bold text-[#F4F2EE]">Attendance Check-in QR</h3>
             <p className="text-xs text-[#B0A99F]">
-              Student portal mein jaakar ye QR scan karein aur apni seat chunein
+              Scan this QR code from the Student Portal to mark daily attendance
             </p>
             <div className="bg-white p-4 rounded-xl inline-block">
               <QRCodeSVG value={settings.daily_qr_code || 'URBAN-DHANBAD-2026'} size={180} fgColor="#1D6FD1" />
