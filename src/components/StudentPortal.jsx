@@ -33,9 +33,12 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
 
   // Renew modal
   const [renewOpen, setRenewOpen] = useState(false);
+  const [renewStep, setRenewStep] = useState('choose'); // choose | upi
   const [renewPlan, setRenewPlan] = useState('monthly_shift');
   const [renewShift, setRenewShift] = useState('Morning');
   const [renewLocker, setRenewLocker] = useState(false);
+  const [renewUtr, setRenewUtr] = useState('');
+  const [renewError, setRenewError] = useState('');
   const [renewBusy, setRenewBusy] = useState(false);
 
   // Receipt modal
@@ -95,7 +98,13 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
   };
 
   const handleRenew = async (paymentMode) => {
+    const cleanUtr = renewUtr.replace(/\s+/g, '');
+    if (paymentMode === 'Online' && !/^\d{12}$/.test(cleanUtr)) {
+      setRenewError('Please enter a valid 12-digit UPI UTR / Reference Number.');
+      return;
+    }
     setRenewBusy(true);
+    setRenewError('');
     try {
       await apiRequest(`/student/${student.id}/renew`, {
         method: 'POST',
@@ -104,17 +113,20 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
           shift: renewPlan === 'monthly_full' ? 'Full Day' : renewShift,
           include_locker: renewLocker,
           payment_mode: paymentMode,
+          utr_number: paymentMode === 'Online' ? cleanUtr : undefined,
         }),
       });
       setRenewOpen(false);
+      setRenewStep('choose');
+      setRenewUtr('');
       setToast(
         paymentMode === 'Online'
-          ? 'Plan renewed! Payment successful.'
+          ? 'Renewal UTR submitted! Plan will extend once the owner verifies payment.'
           : 'Renewal request submitted. Please pay cash at the counter.'
       );
       await loadStudentData();
     } catch (err) {
-      setToast(err.message);
+      setRenewError(err.message);
     } finally {
       setRenewBusy(false);
     }
@@ -182,6 +194,18 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
         </div>
       )}
 
+      {student.status === 'pending_verification' && (
+        <div className="p-4 rounded-xl bg-amber-950/50 border border-amber-700/50 flex items-start gap-3">
+          <AlertCircle size={18} className="text-amber-400 mt-0.5 shrink-0" />
+          <div className="text-sm text-amber-200">
+            <p className="font-semibold">UPI payment verification pending</p>
+            <p className="text-xs mt-0.5 text-amber-300/90">
+              Your 12-digit UTR has been submitted. Your membership activates as soon as the owner confirms receipt.
+            </p>
+          </div>
+        </div>
+      )}
+
       {activeTab === 'student-dashboard' && (
         <>
           {/* Greeting */}
@@ -214,7 +238,11 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                     : `Monthly · ${student.shift}`}
                 </p>
                 <p className="text-xs text-[#F0B04A] mt-1 font-medium">
-                  {student.status === 'pending_cash' ? 'Pending Cash Approval' : 'Active Membership'}
+                  {student.status === 'pending_cash'
+                    ? 'Pending Cash Approval'
+                    : student.status === 'pending_verification'
+                    ? 'Pending UPI Verification'
+                    : 'Active Membership'}
                 </p>
               </div>
 
@@ -268,7 +296,12 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
 
               <button
                 type="button"
-                onClick={() => setRenewOpen(true)}
+                onClick={() => {
+                  setRenewStep('choose');
+                  setRenewUtr('');
+                  setRenewError('');
+                  setRenewOpen(true);
+                }}
                 className="btn-outline px-5 py-2.5 text-[14px] inline-flex items-center gap-2 cursor-pointer"
               >
                 <RefreshCw size={15} />
@@ -377,7 +410,12 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
             </div>
             <button
               type="button"
-              onClick={() => setRenewOpen(true)}
+              onClick={() => {
+                setRenewStep('choose');
+                setRenewUtr('');
+                setRenewError('');
+                setRenewOpen(true);
+              }}
               className="btn-primary px-4 py-2 text-sm cursor-pointer self-start"
             >
               + New Payment / Renew
@@ -406,7 +444,12 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                       <p className="font-medium text-[#F4F2EE]">{p.plan_label}</p>
                       <p className="text-xs text-[#7D766D]">{p.shift}</p>
                     </td>
-                    <td className="px-5 py-3.5 text-[#B0A99F]">{p.mode}</td>
+                    <td className="px-5 py-3.5 text-[#B0A99F]">
+                      <p>{p.mode}</p>
+                      {p.utr_number && (
+                        <p className="text-[11px] font-mono text-[#7D766D]">UTR: {p.utr_number}</p>
+                      )}
+                    </td>
                     <td className="px-5 py-3.5 font-semibold text-[#F4F2EE]">
                       {formatRupee(p.amount)}
                     </td>
@@ -415,10 +458,18 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                         className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
                           p.status === 'paid'
                             ? 'bg-[#201B14] text-[#F0B04A]'
+                            : p.status === 'rejected'
+                            ? 'bg-red-950/70 text-red-300'
                             : 'bg-amber-950/70 text-amber-300'
                         }`}
                       >
-                        {p.status === 'paid' ? 'Paid' : 'Pending Cash'}
+                        {p.status === 'paid'
+                          ? 'Paid'
+                          : p.status === 'pending_verification'
+                          ? 'Pending Verification'
+                          : p.status === 'rejected'
+                          ? 'Rejected'
+                          : 'Pending Cash'}
                       </span>
                     </td>
                     <td className="px-5 py-3.5 text-right">
@@ -576,7 +627,9 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-md w-full p-6 space-y-5 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-[#F4F2EE]">Renew Plan</h3>
+              <h3 className="text-lg font-bold text-[#F4F2EE]">
+                {renewStep === 'upi' ? 'Pay Renewal via UPI' : 'Renew Plan'}
+              </h3>
               <button
                 type="button"
                 onClick={() => setRenewOpen(false)}
@@ -586,83 +639,155 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
               </button>
             </div>
 
-            <div className="space-y-3">
-              <label className="block text-xs font-medium text-[#B0A99F]">Select a plan</label>
-              <div className="grid grid-cols-1 gap-2">
-                {[
-                  { id: 'monthly_shift', title: 'Monthly · Shift Wise', price: settings.price_monthly_shift },
-                  { id: 'monthly_full', title: 'Monthly · Full Day', price: settings.price_monthly_full },
-                  { id: 'quarterly', title: '3 Months Saver', price: settings.price_quarterly },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setRenewPlan(opt.id)}
-                    className={`px-4 py-3 text-left flex items-center justify-between cursor-pointer ${
-                      renewPlan === opt.id ? 'card-selected' : 'card-surface'
-                    }`}
-                  >
-                    <span className="text-sm font-medium text-[#F4F2EE]">{opt.title}</span>
-                    <span className="text-sm font-bold text-[#F0B04A]">{formatRupee(opt.price)}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            {renewStep === 'choose' ? (
+              <>
+                <div className="space-y-3">
+                  <label className="block text-xs font-medium text-[#B0A99F]">Select a plan</label>
+                  <div className="grid grid-cols-1 gap-2">
+                    {[
+                      { id: 'monthly_shift', title: 'Monthly · Shift Wise', price: settings.price_monthly_shift },
+                      { id: 'monthly_full', title: 'Monthly · Full Day', price: settings.price_monthly_full },
+                      { id: 'quarterly', title: '3 Months Saver', price: settings.price_quarterly },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setRenewPlan(opt.id)}
+                        className={`px-4 py-3 text-left flex items-center justify-between cursor-pointer ${
+                          renewPlan === opt.id ? 'card-selected' : 'card-surface'
+                        }`}
+                      >
+                        <span className="text-sm font-medium text-[#F4F2EE]">{opt.title}</span>
+                        <span className="text-sm font-bold text-[#F0B04A]">{formatRupee(opt.price)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-            {renewPlan !== 'monthly_full' && (
-              <div className="grid grid-cols-2 gap-2">
-                {['Morning', 'Evening'].map((s) => (
+                {renewPlan !== 'monthly_full' && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {['Morning', 'Evening'].map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setRenewShift(s)}
+                        className={`py-2.5 text-sm font-medium cursor-pointer ${
+                          renewShift === s ? 'card-selected text-[#F0B04A]' : 'card-surface text-[#B0A99F]'
+                        }`}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <label className="flex items-center justify-between p-3.5 rounded-xl border border-[#2A2521] bg-[#111513] cursor-pointer">
+                  <span className="text-sm text-[#F4F2EE]">
+                    Include personal locker ({formatRupee(settings.locker_fee || 150)}/mo)
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={renewLocker}
+                    onChange={(e) => setRenewLocker(e.target.checked)}
+                    className="accent-[#E5A038] h-4 w-4"
+                  />
+                </label>
+
+                <div className="flex items-center justify-between pt-2 border-t border-[#2A2521]">
+                  <span className="text-sm text-[#B0A99F]">Total Renewal Amount</span>
+                  <span className="text-xl font-bold text-[#F0B04A]">
+                    {formatRupee(calcRenewAmount())}
+                  </span>
+                </div>
+
+                {renewError && (
+                  <p className="text-xs text-red-400 font-medium">{renewError}</p>
+                )}
+
+                <div className="flex gap-3">
                   <button
-                    key={s}
                     type="button"
-                    onClick={() => setRenewShift(s)}
-                    className={`py-2.5 text-sm font-medium cursor-pointer ${
-                      renewShift === s ? 'card-selected text-[#F0B04A]' : 'card-surface text-[#B0A99F]'
-                    }`}
+                    disabled={renewBusy}
+                    onClick={() => {
+                      setRenewError('');
+                      setRenewStep('upi');
+                    }}
+                    className="btn-primary flex-1 py-2.5 text-sm cursor-pointer disabled:opacity-60"
                   >
-                    {s}
+                    Pay Online
                   </button>
-                ))}
-              </div>
+                  <button
+                    type="button"
+                    disabled={renewBusy}
+                    onClick={() => handleRenew('Cash')}
+                    className="btn-outline flex-1 py-2.5 text-sm cursor-pointer disabled:opacity-60"
+                  >
+                    Pay Cash at Counter
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="bg-[#0D0C0B] rounded-xl p-4 flex flex-col items-center gap-2.5 border border-[#2A2521]">
+                  <div className="bg-white p-2.5 rounded-xl">
+                    <QRCodeSVG
+                      value={`upi://pay?pa=${encodeURIComponent(
+                        settings.upi_id || 'urbanlibrary.dhanbad@upi'
+                      )}&pn=${encodeURIComponent('The Urban Library Dhanbad')}&am=${calcRenewAmount()}&cu=INR`}
+                      size={145}
+                      fgColor="#1D6FD1"
+                    />
+                  </div>
+                  <p className="text-lg font-bold text-[#F4F2EE]">{formatRupee(calcRenewAmount())}</p>
+                  <p className="text-xs text-[#7CC0FF] font-mono bg-[#171513] px-3 py-1 rounded-full border border-[#2A2521]">
+                    {settings.upi_id || 'urbanlibrary.dhanbad@upi'}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#B0A99F]">
+                    12-Digit UPI UTR / Reference No. *
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={12}
+                    value={renewUtr}
+                    onChange={(e) => {
+                      setRenewUtr(e.target.value.replace(/\D/g, '').slice(0, 12));
+                      setRenewError('');
+                    }}
+                    placeholder="e.g. 435112345678"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#322C27] bg-[#11100F] text-[#F4F2EE] font-mono text-sm focus:outline-none focus:border-[#E5A038]"
+                  />
+                </div>
+
+                {renewError && (
+                  <p className="text-xs text-red-400 font-medium">{renewError}</p>
+                )}
+
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    disabled={renewBusy}
+                    onClick={() => handleRenew('Online')}
+                    className="btn-primary flex-1 py-2.5 text-sm cursor-pointer disabled:opacity-60"
+                  >
+                    {renewBusy ? 'Submitting...' : 'Submit UTR'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenewError('');
+                      setRenewStep('choose');
+                    }}
+                    className="btn-outline px-4 py-2.5 text-sm cursor-pointer"
+                  >
+                    Back
+                  </button>
+                </div>
+              </>
             )}
-
-            <label className="flex items-center justify-between p-3.5 rounded-xl border border-[#2A2521] bg-[#111513] cursor-pointer">
-              <span className="text-sm text-[#F4F2EE]">
-                Include personal locker ({formatRupee(settings.locker_fee || 150)}/mo)
-              </span>
-              <input
-                type="checkbox"
-                checked={renewLocker}
-                onChange={(e) => setRenewLocker(e.target.checked)}
-                className="accent-[#E5A038] h-4 w-4"
-              />
-            </label>
-
-            <div className="flex items-center justify-between pt-2 border-t border-[#2A2521]">
-              <span className="text-sm text-[#B0A99F]">Total Renewal Amount</span>
-              <span className="text-xl font-bold text-[#F0B04A]">
-                {formatRupee(calcRenewAmount())}
-              </span>
-            </div>
-
-            <div className="flex gap-3">
-              <button
-                type="button"
-                disabled={renewBusy}
-                onClick={() => handleRenew('Online')}
-                className="btn-primary flex-1 py-2.5 text-sm cursor-pointer disabled:opacity-60"
-              >
-                Pay Online
-              </button>
-              <button
-                type="button"
-                disabled={renewBusy}
-                onClick={() => handleRenew('Cash')}
-                className="btn-outline flex-1 py-2.5 text-sm cursor-pointer disabled:opacity-60"
-              >
-                Pay Cash at Counter
-              </button>
-            </div>
           </div>
         </div>
       )}

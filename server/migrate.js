@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { loadLocalEnv, formatDate } from './db.js';
+import { hashPin, isHashedPin } from './auth.js';
 
 loadLocalEnv();
 
@@ -33,7 +34,7 @@ const DEFAULT_SETTINGS = {
   daily_qr_code: 'URBAN-DHANBAD-2026',
 };
 
-export async function runMigrationAndSeed() {
+export async function ensureSchema() {
   // Use direct (unpooled) connection for schema migrations per Neon Postgres best practices
   const directUrl = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
   if (!directUrl) {
@@ -86,10 +87,13 @@ export async function runMigrationAndSeed() {
         plan_label TEXT NOT NULL,
         shift TEXT NOT NULL,
         months INTEGER NOT NULL DEFAULT 1,
+        utr_number TEXT,
         note TEXT DEFAULT '',
         created_at TEXT NOT NULL,
         paid_at TEXT
       );
+
+      ALTER TABLE payments ADD COLUMN IF NOT EXISTS utr_number TEXT;
 
       CREATE TABLE IF NOT EXISTS attendance (
         id SERIAL PRIMARY KEY,
@@ -105,7 +109,21 @@ export async function runMigrationAndSeed() {
       CREATE INDEX IF NOT EXISTS idx_payments_student_id ON payments (student_id);
       CREATE INDEX IF NOT EXISTS idx_payments_status ON payments (status);
       CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance (date);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_utr_unique
+        ON payments (utr_number)
+        WHERE utr_number IS NOT NULL AND status != 'rejected';
     `);
+
+    // Upgrade any existing plaintext student PINs to scrypt hashes
+    const { rows: stuPinRows } = await client.query('SELECT id, pin FROM students');
+    for (const row of stuPinRows) {
+      if (!isHashedPin(row.pin)) {
+        await client.query('UPDATE students SET pin = $1 WHERE id = $2', [
+          hashPin(row.pin || '1234'),
+          row.id,
+        ]);
+      }
+    }
 
     for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
       await client.query(
@@ -114,9 +132,38 @@ export async function runMigrationAndSeed() {
       );
     }
 
+    const { rows: lockerRows } = await client.query('SELECT COUNT(*)::int AS c FROM lockers');
+    if (lockerRows[0].c === 0) {
+      const { rows: totalRow } = await client.query(
+        "SELECT value FROM settings WHERE key = 'total_lockers'"
+      );
+      const totalLockers = Number(totalRow[0]?.value || 24);
+      for (let i = 1; i <= totalLockers; i++) {
+        await client.query(
+          "INSERT INTO lockers (locker_no, student_id, status) VALUES ($1, NULL, 'available') ON CONFLICT (locker_no) DO NOTHING",
+          [i]
+        );
+      }
+    }
+
+    console.log('Neon Postgres schema verified.');
+  } finally {
+    await client.end();
+  }
+}
+
+export async function runMigrationAndSeed() {
+  await ensureSchema();
+  if (process.env.SEED_DEMO !== '1') return;
+
+  const directUrl = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
+  const client = new Client({ connectionString: directUrl });
+  await client.connect();
+
+  try {
     const { rows: countRows } = await client.query('SELECT COUNT(*)::int AS c FROM students');
     if (countRows[0].c > 0) {
-      console.log('Neon Postgres schema verified (existing data preserved).');
+      console.log('Students already exist; skipping demo seed.');
       return;
     }
 
@@ -292,7 +339,7 @@ export async function runMigrationAndSeed() {
         [
           s.name,
           s.phone,
-          s.pin,
+          hashPin(s.pin),
           s.exam_goal,
           s.plan_type,
           s.shift,

@@ -16,6 +16,8 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [upiModalOpen, setUpiModalOpen] = useState(false);
+  const [utrNumber, setUtrNumber] = useState('');
+  const [upiError, setUpiError] = useState('');
 
   const prices = useMemo(() => {
     const monthlyShift = Number(settings.price_monthly_shift || 700);
@@ -65,8 +67,14 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
 
   const submitJoin = async (paymentMode) => {
     if (!validateForm()) return;
+    const cleanUtr = utrNumber.replace(/\s+/g, '');
+    if (paymentMode === 'Online' && !/^\d{12}$/.test(cleanUtr)) {
+      setUpiError('Please enter a valid 12-digit UPI UTR / Reference Number.');
+      return;
+    }
     setLoading(true);
     setError('');
+    setUpiError('');
     try {
       const res = await apiRequest('/public/join', {
         method: 'POST',
@@ -79,13 +87,18 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
           shift: effectiveShift,
           include_locker: includeLocker,
           payment_mode: paymentMode,
+          utr_number: paymentMode === 'Online' ? cleanUtr : undefined,
         }),
       });
       setUpiModalOpen(false);
       onSuccessJoin(res.student, paymentMode);
     } catch (err) {
-      setError(err.message);
-      setUpiModalOpen(false);
+      if (paymentMode === 'Online') {
+        setUpiError(err.message);
+      } else {
+        setError(err.message);
+        setUpiModalOpen(false);
+      }
     } finally {
       setLoading(false);
     }
@@ -93,6 +106,8 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
 
   const handleOnlineClick = () => {
     if (validateForm()) {
+      setUpiError('');
+      setUtrNumber('');
       setUpiModalOpen(true);
     }
   };
@@ -402,9 +417,36 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
               </p>
             </div>
 
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-[#B0A99F]">
+                12-Digit UPI UTR / Reference No. *
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={12}
+                value={utrNumber}
+                onChange={(e) => {
+                  setUtrNumber(e.target.value.replace(/\D/g, '').slice(0, 12));
+                  setUpiError('');
+                }}
+                placeholder="e.g. 435112345678"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-[#322C27] bg-[#11100F] text-[#F4F2EE] font-mono text-sm focus:outline-none focus:border-[#E5A038]"
+              />
+              <p className="text-[11px] text-[#7D766D]">
+                Find the 12-digit UTR / Ref ID in your GPay, PhonePe, or Paytm receipt.
+              </p>
+            </div>
+
+            {upiError && (
+              <div className="p-2.5 rounded-lg bg-red-950/60 border border-red-800/60 text-xs text-red-300 font-medium">
+                {upiError}
+              </div>
+            )}
+
             <div className="flex items-center gap-2 text-xs text-[#B0A99F]">
               <ShieldCheck size={16} className="text-[#F0B04A] shrink-0" />
-              <span>Your membership activates immediately after payment confirmation.</span>
+              <span>Your membership activates as soon as the owner verifies your UTR.</span>
             </div>
 
             <div className="flex gap-3">
@@ -414,7 +456,7 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
                 onClick={() => submitJoin('Online')}
                 className="btn-primary flex-1 py-2.5 text-sm cursor-pointer disabled:opacity-60"
               >
-                {loading ? 'Processing...' : "Yes, I've Paid"}
+                {loading ? 'Submitting...' : 'Submit UTR for Verification'}
               </button>
               <button
                 type="button"

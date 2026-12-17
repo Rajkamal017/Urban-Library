@@ -88,6 +88,25 @@ export default function App() {
 
   useEffect(() => {
     fetchOverview();
+    apiRequest('/auth/me')
+      .then((me) => {
+        if (!me.authenticated) {
+          setSession(null);
+          localStorage.removeItem(SESSION_KEY);
+          setActiveTab((tab) =>
+            tab.startsWith('owner-') || tab.startsWith('student-') ? 'home' : tab
+          );
+          return;
+        }
+        if (me.role === 'owner') {
+          saveSession({ role: 'owner', user: me.user });
+          setActiveTab((tab) => (tab.startsWith('owner-') ? tab : 'owner-dashboard'));
+        } else if (me.role === 'student') {
+          saveSession({ role: 'student', studentId: me.studentId });
+          setActiveTab((tab) => (tab.startsWith('student-') ? tab : 'student-dashboard'));
+        }
+      })
+      .catch(() => {});
   }, [fetchOverview]);
 
   const saveSession = (next) => {
@@ -120,14 +139,19 @@ export default function App() {
     saveSession({ role: 'student', studentId: student.id });
     setJoinNotice(
       paymentMode === 'Online'
-        ? `Welcome, ${student.name}! Your membership is now active.`
+        ? `Welcome, ${student.name}! Your UPI UTR has been submitted for verification. Your membership will activate once the owner confirms receipt.`
         : `Booking confirmed for ${student.name}! Please pay cash at the counter to activate your membership.`
     );
     setActiveTab('student-dashboard');
     fetchOverview();
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await apiRequest('/auth/logout', { method: 'POST' });
+    } catch {
+      // ignore
+    }
     saveSession(null);
     setJoinNotice('');
     setActiveTab('home');

@@ -111,10 +111,41 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
 
   const { metrics, settings, pending_payments, expiring_soon, recent_checkins } = dash;
 
-  const handleApprovePending = async (paymentId) => {
+  const handleApprovePending = async (paymentId, isUpi = false) => {
     try {
       await apiRequest(`/owner/payments/${paymentId}/approve`, { method: 'POST' });
-      showToast('Cash payment marked as received!');
+      showToast(isUpi ? 'UPI payment verified & membership activated!' : 'Cash payment marked as received!');
+      await loadAll();
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleRejectPending = async (paymentId) => {
+    if (!window.confirm('Reject this UPI UTR submission?')) return;
+    try {
+      await apiRequest(`/owner/payments/${paymentId}/reject`, { method: 'POST' });
+      showToast('Payment submission rejected.');
+      await loadAll();
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleResetDemoData = async () => {
+    if (
+      !window.confirm(
+        'Clear all students, payments, and attendance records and reset all lockers to Available? Your library settings will be preserved.'
+      )
+    ) {
+      return;
+    }
+    try {
+      await apiRequest('/owner/reset-demo', {
+        method: 'POST',
+        body: JSON.stringify({ confirm: 'RESET' }),
+      });
+      showToast('All student, payment, and attendance records cleared!');
       await loadAll();
     } catch (err) {
       showToast(err.message);
@@ -260,7 +291,13 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
     if (!matchesSearch) return false;
     if (stuFilter === 'active') return s.status === 'active' && s.days_left >= 0;
     if (stuFilter === 'expiring') return s.days_left >= 0 && s.days_left <= 7;
-    if (stuFilter === 'pending') return s.status === 'pending_cash' || s.pending_amount > 0;
+    if (stuFilter === 'pending') {
+      return (
+        s.status === 'pending_cash' ||
+        s.status === 'pending_verification' ||
+        s.pending_amount > 0
+      );
+    }
     if (stuFilter === 'Morning' || stuFilter === 'Evening' || stuFilter === 'Full Day') {
       return s.shift === stuFilter;
     }
@@ -270,7 +307,9 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
   const filteredPayments = payments.filter((p) => {
     if (payFilter === 'Online') return p.mode === 'Online';
     if (payFilter === 'Cash') return p.mode === 'Cash';
-    if (payFilter === 'pending') return p.status === 'pending';
+    if (payFilter === 'pending') {
+      return p.status === 'pending' || p.status === 'pending_verification';
+    }
     return true;
   });
 
@@ -457,29 +496,48 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
             <div className="card-surface p-5 space-y-3">
               <h3 className="text-[15px] font-semibold text-[#F4F2EE]">
-                Pending Cash Approvals ({pending_payments.length})
+                Pending Payment Approvals ({pending_payments.length})
               </h3>
               {pending_payments.length === 0 ? (
-                <p className="text-xs text-[#7D766D]">No pending cash requests.</p>
+                <p className="text-xs text-[#7D766D]">No pending cash or UPI verification requests.</p>
               ) : (
                 <div className="divide-y divide-[#2A2521]">
-                  {pending_payments.map((p) => (
-                    <div key={p.id} className="py-3 flex items-center justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-semibold text-[#F4F2EE]">{p.student_name}</p>
-                        <p className="text-xs text-[#B0A99F]">
-                          {p.plan_label} · {p.shift} · {formatRupee(p.amount)}
-                        </p>
+                  {pending_payments.map((p) => {
+                    const isUpi = p.status === 'pending_verification';
+                    return (
+                      <div key={p.id} className="py-3 flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-semibold text-[#F4F2EE]">{p.student_name}</p>
+                          <p className="text-xs text-[#B0A99F]">
+                            {p.plan_label} · {p.shift} · {formatRupee(p.amount)}
+                          </p>
+                          {p.utr_number && (
+                            <p className="text-[11px] font-mono text-[#F0B04A] mt-0.5">
+                              UTR: {p.utr_number}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleApprovePending(p.id, isUpi)}
+                            className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#1D6FD1] text-white hover:bg-[#2780EB] cursor-pointer"
+                          >
+                            {isUpi ? 'Verify & Activate ✓' : 'Cash Received ✓'}
+                          </button>
+                          {isUpi && (
+                            <button
+                              type="button"
+                              onClick={() => handleRejectPending(p.id)}
+                              className="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-red-700/60 text-red-400 hover:bg-red-950/40 cursor-pointer"
+                            >
+                              Reject
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleApprovePending(p.id)}
-                        className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#1D6FD1] text-white hover:bg-[#2780EB] cursor-pointer shrink-0"
-                      >
-                        Cash Received ✓
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -641,6 +699,10 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                       {s.status === 'pending_cash' ? (
                         <span className="inline-block mt-0.5 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-950/70 text-amber-300">
                           Cash Pending
+                        </span>
+                      ) : s.status === 'pending_verification' ? (
+                        <span className="inline-block mt-0.5 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-950/70 text-amber-300">
+                          UPI Pending
                         </span>
                       ) : s.days_left < 0 ? (
                         <span className="inline-block mt-0.5 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-red-950/70 text-red-300">
@@ -815,7 +877,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
               { id: 'all', label: 'All' },
               { id: 'Online', label: 'Online' },
               { id: 'Cash', label: 'Cash' },
-              { id: 'pending', label: 'Pending Cash' },
+              { id: 'pending', label: 'Pending Approval' },
             ].map((f) => (
               <button
                 key={f.id}
@@ -866,10 +928,31 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                         <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#201B14] text-[#F0B04A]">
                           Paid
                         </span>
+                      ) : p.status === 'rejected' ? (
+                        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-red-950/70 text-red-300">
+                          Rejected
+                        </span>
+                      ) : p.status === 'pending_verification' ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleApprovePending(p.id, true)}
+                            className="text-xs font-semibold px-3 py-1 rounded-lg bg-[#1D6FD1] text-white hover:bg-[#2780EB] cursor-pointer"
+                          >
+                            Verify UTR ✓
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRejectPending(p.id)}
+                            className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-red-700/60 text-red-400 hover:bg-red-950/40 cursor-pointer"
+                          >
+                            Reject
+                          </button>
+                        </div>
                       ) : (
                         <button
                           type="button"
-                          onClick={() => handleApprovePending(p.id)}
+                          onClick={() => handleApprovePending(p.id, false)}
                           className="text-xs font-semibold px-3 py-1 rounded-lg bg-[#1D6FD1] text-white hover:bg-[#2780EB] cursor-pointer"
                         >
                           Mark Cash Received
@@ -992,6 +1075,52 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                 />
               </div>
               <div>
+                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Full Day Timing</label>
+                <input
+                  type="text"
+                  value={settingsForm.full_timing || ''}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, full_timing: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Total Morning Seats</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={settingsForm.total_morning_seats || ''}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, total_morning_seats: e.target.value })
+                  }
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Total Evening Seats</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={settingsForm.total_evening_seats || ''}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, total_evening_seats: e.target.value })
+                  }
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Total Lockers</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="200"
+                  value={settingsForm.total_lockers || ''}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, total_lockers: e.target.value })
+                  }
+                  className={inputCls}
+                />
+              </div>
+              <div>
                 <label className="block text-xs font-medium text-[#B0A99F] mb-1">Monthly Shift Price (₹)</label>
                 <input
                   type="number"
@@ -1032,6 +1161,28 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                 />
               </div>
               <div>
+                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Registration Fee (₹)</label>
+                <input
+                  type="number"
+                  value={settingsForm.registration_fee || ''}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, registration_fee: e.target.value })
+                  }
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Security Deposit (₹)</label>
+                <input
+                  type="number"
+                  value={settingsForm.security_deposit || ''}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, security_deposit: e.target.value })
+                  }
+                  className={inputCls}
+                />
+              </div>
+              <div>
                 <label className="block text-xs font-medium text-[#B0A99F] mb-1">UPI ID</label>
                 <input
                   type="text"
@@ -1055,6 +1206,22 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
               <Save size={15} /> Save Settings
             </button>
           </form>
+
+          <div className="card-surface p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-red-900/40">
+            <div>
+              <h3 className="text-sm font-semibold text-[#F4F2EE]">Go Live / Clear Demo Records</h3>
+              <p className="text-xs text-[#B0A99F] mt-0.5">
+                Removes all students, payments, and attendance logs while keeping your library settings and locker slots intact.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleResetDemoData}
+              className="px-4 py-2 rounded-lg border border-red-700/60 text-red-400 hover:bg-red-950/40 text-xs font-semibold cursor-pointer shrink-0"
+            >
+              Clear All Student Records
+            </button>
+          </div>
         </section>
       )}
 
@@ -1331,6 +1498,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                   className={inputCls}
                 >
                   <option value="active">Active</option>
+                  <option value="pending_verification">UPI Pending</option>
                   <option value="pending_cash">Pending Cash</option>
                   <option value="expired">Expired</option>
                 </select>

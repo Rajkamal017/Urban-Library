@@ -5,19 +5,17 @@ import { apiRequest } from '../lib/api';
 export default function LoginModal({ open, onClose, onLoginSuccess }) {
   const [mode, setMode] = useState('student');
   const [phone, setPhone] = useState('');
-  const [pin, setPin] = useState('1234');
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('urban123');
+  const [pin, setPin] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [demoStudents, setDemoStudents] = useState([]);
 
   useEffect(() => {
     if (open) {
       setError('');
-      apiRequest('/auth/demo-accounts')
-        .then((d) => setDemoStudents(d.students || []))
-        .catch(() => {});
+      setPin('');
+      setPassword('');
     }
   }, [open]);
 
@@ -41,40 +39,6 @@ export default function LoginModal({ open, onClose, onLoginSuccess }) {
         });
         onLoginSuccess({ role: 'student', student: res.student });
       }
-      onClose();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const quickStudentLogin = async (stu) => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await apiRequest('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ role: 'student', phone: stu.phone, pin: '1234' }),
-      });
-      onLoginSuccess({ role: 'student', student: res.student });
-      onClose();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const quickOwnerLogin = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await apiRequest('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ role: 'owner', username: 'admin', password: 'urban123' }),
-      });
-      onLoginSuccess({ role: 'owner', user: res.user });
       onClose();
     } catch (err) {
       setError(err.message);
@@ -138,21 +102,23 @@ export default function LoginModal({ open, onClose, onLoginSuccess }) {
                 </label>
                 <input
                   type="tel"
+                  required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="9876500001"
+                  placeholder="10-digit registered mobile"
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#2B362F] bg-[#111513] text-[#F1F5F2] placeholder:text-[#5F6C63] text-sm focus:outline-none focus:border-[#3B8259]"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#A4B0A8] mb-1">
-                  4-Digit PIN
+                  Login PIN
                 </label>
                 <input
                   type="password"
+                  required
                   value={pin}
                   onChange={(e) => setPin(e.target.value)}
-                  placeholder="1234"
+                  placeholder="Enter your PIN"
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#2B362F] bg-[#111513] text-[#F1F5F2] placeholder:text-[#5F6C63] text-sm focus:outline-none focus:border-[#3B8259]"
                 />
               </div>
@@ -165,9 +131,11 @@ export default function LoginModal({ open, onClose, onLoginSuccess }) {
                 </label>
                 <input
                   type="text"
+                  required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#2B362F] bg-[#111513] text-[#F1F5F2] text-sm focus:outline-none focus:border-[#3B8259]"
+                  placeholder="Enter admin username"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#2B362F] bg-[#111513] text-[#F1F5F2] placeholder:text-[#5F6C63] text-sm focus:outline-none focus:border-[#3B8259]"
                 />
               </div>
               <div>
@@ -176,9 +144,11 @@ export default function LoginModal({ open, onClose, onLoginSuccess }) {
                 </label>
                 <input
                   type="password"
+                  required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#2B362F] bg-[#111513] text-[#F1F5F2] text-sm focus:outline-none focus:border-[#3B8259]"
+                  placeholder="Enter admin password"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#2B362F] bg-[#111513] text-[#F1F5F2] placeholder:text-[#5F6C63] text-sm focus:outline-none focus:border-[#3B8259]"
                 />
               </div>
             </>
@@ -198,35 +168,6 @@ export default function LoginModal({ open, onClose, onLoginSuccess }) {
             {loading ? 'Checking...' : mode === 'owner' ? 'Open Owner Dashboard' : 'Sign In'}
           </button>
         </form>
-
-        {/* Quick Demo Access */}
-        <div className="border-t border-[#2A2521] pt-4 space-y-2">
-          <p className="text-[11px] uppercase tracking-wider font-semibold text-[#7D766D]">
-            Quick Demo Login
-          </p>
-          {mode === 'student' ? (
-            <div className="flex flex-wrap gap-2">
-              {demoStudents.slice(0, 3).map((stu) => (
-                <button
-                  key={stu.id}
-                  type="button"
-                  onClick={() => quickStudentLogin(stu)}
-                  className="text-xs px-3 py-1.5 rounded-full bg-[#201B14] text-[#F0B04A] border border-[#E5A038]/40 font-medium hover:bg-[#2B2319] cursor-pointer"
-                >
-                  {stu.name} ({stu.shift})
-                </button>
-              ))}
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={quickOwnerLogin}
-              className="text-xs px-3.5 py-1.5 rounded-full bg-[#162231] text-[#7CC0FF] border border-[#2C629E]/60 font-medium hover:bg-[#1C2D42] cursor-pointer"
-            >
-              1-Click Owner Login (admin / urban123)
-            </button>
-          )}
-        </div>
       </div>
     </div>
   );

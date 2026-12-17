@@ -8,7 +8,8 @@
     "build": "vite build",
     "start": "node server/index.js",
     "server": "node server/index.js",
-    "db:migrate": "node server/migrate.js"
+    "db:migrate": "node server/migrate.js",
+    "db:clean": "node server/reset-clean.js"
   },
   "dependencies": {
     "@neon/config": "^1.16.0",
