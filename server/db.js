@@ -29,11 +29,15 @@ export const pool = new Pool({
   idleTimeoutMillis: 30000,
 });
 
+const IST_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
 export function formatDate(d) {
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
+  return IST_DATE_FORMATTER.format(d);
 }
 
 export function getTodayStr() {
@@ -43,6 +47,7 @@ export function getTodayStr() {
 export function formatTimeNow() {
   return new Date()
     .toLocaleTimeString('en-IN', {
+      timeZone: 'Asia/Kolkata',
       hour: '2-digit',
       minute: '2-digit',
       hour12: true,

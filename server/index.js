@@ -34,6 +34,14 @@ function asyncHandler(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
+app.get(
+  '/api/health',
+  asyncHandler(async (_req, res) => {
+    await pool.query('SELECT 1');
+    res.json({ ok: true, db: 'connected', today: getTodayStr() });
+  })
+);
+
 function sanitizeStudent(row) {
   if (!row) return null;
   const { pin: _pin, ...safe } = row;
