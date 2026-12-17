@@ -212,3 +212,16 @@ html[data-theme="light"] .bg-orange-950\/70 {
 html[data-theme="light"] .text-orange-300 {
   color: #9a3412;
 }
+
+@media print {
+  body.print-id-card #root {
+    display: none !important;
+  }
+  body.print-id-card {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}

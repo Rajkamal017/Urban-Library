@@ -1,8 +1,115 @@
 import React, { useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { X, Download, Printer, BadgeCheck } from 'lucide-react';
 import UrbanLogo from './UrbanLogo';
 import { formatCabin, formatDateIndian, planLabel } from '../lib/api';
+
+function IdCardContent({ student, settings, memberCode, qrValue, qrWrapRef }) {
+  return (
+    <div
+      className="rounded-2xl overflow-hidden border border-[#3A342E] shadow-xl w-full max-w-[460px]"
+      style={{ backgroundColor: '#141210', color: '#F4F2EE' }}
+    >
+      <div
+        className="px-5 py-4 border-b-4 border-[#E5A038] flex items-center justify-between gap-3"
+        style={{ backgroundColor: '#1D6FD1' }}
+      >
+        <div className="flex items-center gap-3">
+          <UrbanLogo size={36} />
+          <div>
+            <p className="text-sm font-bold leading-tight" style={{ color: '#FFFFFF' }}>
+              {settings.library_name || 'The Urban Library · Dhanbad'}
+            </p>
+            <p
+              className="text-[10px] tracking-wider uppercase mt-0.5"
+              style={{ color: '#DBEAFE' }}
+            >
+              Digital Membership ID
+            </p>
+          </div>
+        </div>
+        <span
+          className="font-mono text-xs font-bold px-2.5 py-1 rounded"
+          style={{ backgroundColor: '#0F2744', color: '#F0B04A' }}
+        >
+          {memberCode}
+        </span>
+      </div>
+
+      <div className="p-5 grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+        <div className="sm:col-span-8 space-y-3">
+          <div>
+            <h4 className="text-xl font-bold" style={{ color: '#F4F2EE' }}>
+              {student.name}
+            </h4>
+            <p className="text-xs font-medium" style={{ color: '#F0B04A' }}>
+              {student.exam_goal} · {student.phone}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 text-xs">
+            <div>
+              <p className="text-[10px] uppercase font-semibold" style={{ color: '#8C847A' }}>
+                Plan & Shift
+              </p>
+              <p className="font-semibold mt-0.5" style={{ color: '#F4F2EE' }}>
+                {planLabel(student.plan_type)} · {student.shift}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase font-semibold" style={{ color: '#8C847A' }}>
+                Cabin / Seat
+              </p>
+              <p className="font-semibold mt-0.5" style={{ color: '#F4F2EE' }}>
+                {formatCabin(student.seat_no)}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase font-semibold" style={{ color: '#8C847A' }}>
+                Locker
+              </p>
+              <p className="font-semibold mt-0.5" style={{ color: '#F4F2EE' }}>
+                {student.locker_no ? `L-${String(student.locker_no).padStart(2, '0')}` : 'None'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase font-semibold" style={{ color: '#8C847A' }}>
+                Valid Till
+              </p>
+              <p className="font-semibold mt-0.5" style={{ color: '#F4F2EE' }}>
+                {formatDateIndian(student.valid_till)}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="sm:col-span-4 flex flex-col items-center">
+          <div ref={qrWrapRef} className="bg-white p-2 rounded-xl">
+            <QRCodeSVG value={qrValue} size={104} fgColor="#1D6FD1" />
+          </div>
+          <span
+            className="mt-2 text-[10px] font-semibold px-2.5 py-0.5 rounded-full border"
+            style={
+              student.status === 'active'
+                ? { backgroundColor: '#201B14', color: '#F0B04A', borderColor: '#E5A038' }
+                : { backgroundColor: '#451A03', color: '#FCD34D', borderColor: '#B45309' }
+            }
+          >
+            {student.status === 'active' ? 'ACTIVE' : 'PENDING'}
+          </span>
+        </div>
+      </div>
+
+      <div
+        className="px-5 py-2.5 border-t border-[#2A2521] text-[10px] truncate"
+        style={{ backgroundColor: '#0D0C0B', color: '#8C847A' }}
+      >
+        {settings.address}
+      </div>
+    </div>
+  );
+}
 
 export default function DigitalIdCardModal({ open, onClose, student, settings }) {
   const qrWrapRef = useRef(null);
@@ -119,116 +226,73 @@ export default function DigitalIdCardModal({ open, onClose, student, settings })
     }
   };
 
+  const handlePrintIdCard = () => {
+    document.body.classList.add('print-id-card');
+    const cleanup = () => {
+      document.body.classList.remove('print-id-card');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    setTimeout(cleanup, 1500);
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-lg w-full p-6 space-y-5 shadow-2xl">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold text-[#F4F2EE] inline-flex items-center gap-2">
-            <BadgeCheck size={18} className="text-[#F0B04A]" /> Digital Library ID Card
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-[#221E1B] text-[#B0A99F] cursor-pointer"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Printable ID Card */}
-        <div className="rounded-2xl overflow-hidden border border-[#2A2521] bg-[#141210] shadow-xl">
-          <div className="bg-[#1D6FD1] px-5 py-4 border-b-4 border-[#E5A038] flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <UrbanLogo size={36} />
-              <div>
-                <p className="text-sm font-bold text-white leading-tight">
-                  {settings.library_name || 'The Urban Library · Dhanbad'}
-                </p>
-                <p className="text-[10px] tracking-wider uppercase text-blue-100 mt-0.5">
-                  Digital Membership ID
-                </p>
-              </div>
-            </div>
-            <span className="font-mono text-xs font-bold bg-[#0F2744] text-[#F0B04A] px-2.5 py-1 rounded">
-              {memberCode}
-            </span>
+    <>
+      <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
+        <div className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-lg w-full p-6 space-y-5 shadow-2xl">
+          <div className="flex items-center justify-between">
+            <h3 className="text-lg font-bold text-[#F4F2EE] inline-flex items-center gap-2">
+              <BadgeCheck size={18} className="text-[#F0B04A]" /> Digital Library ID Card
+            </h3>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg hover:bg-[#221E1B] text-[#B0A99F] cursor-pointer"
+            >
+              <X size={18} />
+            </button>
           </div>
 
-          <div className="p-5 grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-            <div className="sm:col-span-8 space-y-3">
-              <div>
-                <h4 className="text-xl font-bold text-[#F4F2EE]">{student.name}</h4>
-                <p className="text-xs text-[#F0B04A] font-medium">
-                  {student.exam_goal} · {student.phone}
-                </p>
-              </div>
+          <IdCardContent
+            student={student}
+            settings={settings}
+            memberCode={memberCode}
+            qrValue={qrValue}
+            qrWrapRef={qrWrapRef}
+          />
 
-              <div className="grid grid-cols-2 gap-2.5 text-xs">
-                <div>
-                  <p className="text-[10px] uppercase text-[#7D766D] font-semibold">Plan & Shift</p>
-                  <p className="text-[#F4F2EE] font-semibold mt-0.5">
-                    {planLabel(student.plan_type)} · {student.shift}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase text-[#7D766D] font-semibold">Cabin / Seat</p>
-                  <p className="text-[#F4F2EE] font-semibold mt-0.5">
-                    {formatCabin(student.seat_no)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase text-[#7D766D] font-semibold">Locker</p>
-                  <p className="text-[#F4F2EE] font-semibold mt-0.5">
-                    {student.locker_no ? `L-${String(student.locker_no).padStart(2, '0')}` : 'None'}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase text-[#7D766D] font-semibold">Valid Till</p>
-                  <p className="text-[#F4F2EE] font-semibold mt-0.5">
-                    {formatDateIndian(student.valid_till)}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="sm:col-span-4 flex flex-col items-center">
-              <div ref={qrWrapRef} className="bg-white p-2 rounded-xl">
-                <QRCodeSVG value={qrValue} size={104} fgColor="#1D6FD1" />
-              </div>
-              <span
-                className={`mt-2 text-[10px] font-semibold px-2.5 py-0.5 rounded-full ${
-                  student.status === 'active'
-                    ? 'bg-[#201B14] text-[#F0B04A] border border-[#E5A038]/50'
-                    : 'bg-amber-950/70 text-amber-300'
-                }`}
-              >
-                {student.status === 'active' ? 'ACTIVE' : 'PENDING'}
-              </span>
-            </div>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={handleDownloadPng}
+              className="btn-primary flex-1 py-2.5 text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Download size={15} /> Download PNG
+            </button>
+            <button
+              type="button"
+              onClick={handlePrintIdCard}
+              className="btn-outline px-4 py-2.5 text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Printer size={15} /> Print
+            </button>
           </div>
-
-          <div className="px-5 py-2.5 bg-[#0D0C0B] border-t border-[#2A2521] text-[10px] text-[#7D766D] truncate">
-            {settings.address}
-          </div>
-        </div>
-
-        <div className="flex gap-3">
-          <button
-            type="button"
-            onClick={handleDownloadPng}
-            className="btn-primary flex-1 py-2.5 text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Download size={15} /> Download PNG
-          </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="btn-outline px-4 py-2.5 text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Printer size={15} /> Print
-          </button>
         </div>
       </div>
-    </div>
+
+      {/* Dedicated print-only portal so ONLY the ID card prints */}
+      {createPortal(
+        <div className="hidden print:flex print:items-center print:justify-center print:min-h-screen print:p-8 print:bg-white">
+          <IdCardContent
+            student={student}
+            settings={settings}
+            memberCode={memberCode}
+            qrValue={qrValue}
+          />
+        </div>,
+        document.body
+      )}
+    </>
   );
 }
