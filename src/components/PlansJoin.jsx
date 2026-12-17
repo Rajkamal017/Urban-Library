@@ -21,8 +21,8 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
 
   const prices = useMemo(() => {
     const monthlyShift = Number(settings.price_monthly_shift || 700);
-    const monthlyFull = Number(settings.price_monthly_full || 1200);
-    const quarterly = Number(settings.price_quarterly || 1900);
+    const monthlyFull = Number(settings.price_monthly_full || 1000);
+    const quarterly = Number(settings.price_quarterly || 2800);
     const regFee = Number(settings.registration_fee || 100);
     const deposit = Number(settings.security_deposit || 300);
     const lockerMonthly = Number(settings.locker_fee || 150);
@@ -185,7 +185,7 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
           <p className="text-[22px] font-bold text-[#F1F5F2] mt-1.5">
             {formatRupee(prices.quarterly)}
           </p>
-          <p className="text-xs text-[#707D74] mt-1">3 months shift wise (Save ₹200)</p>
+          <p className="text-xs text-[#707D74] mt-1">3 months Full day (Save ₹200)</p>
         </button>
       </div>
 
