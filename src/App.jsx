@@ -37,7 +37,7 @@ export default function App() {
         '2A, 2nd Floor, Shrishti Arijit Enclave, Opp. Police Line Main Gate, Hirapur, Dhanbad - 826001',
       maps_url:
         'https://www.google.com/maps/place/The+Urban+Library+dhanbad/@23.8052564,86.4432654,820m/data=!3m2!1e3!4b1!4m6!3m5!1s0x39f6bd36052a7209:0xf8761ad1b579bf4c!8m2!3d23.8052564!4d86.4432654!16s%2Fg%2F11njr3xfh0?entry=ttu&g_ep=EgoyMDI2MTIxNC4wIKXMDSoASAFQAw%3D%3D',
-      whatsapp: '917352017518',
+      whatsapp: '919835200369',
       morning_timing: '6:00 AM – 2:00 PM',
       evening_timing: '2:00 PM – 10:00 PM',
       full_timing: '6:00 AM – 10:00 PM',

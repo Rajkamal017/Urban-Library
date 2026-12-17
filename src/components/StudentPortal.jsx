@@ -472,7 +472,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
               </div>
               <a
                 href={buildWhatsAppLink(
-                  settings.whatsapp || '919876543210',
+                  settings.whatsapp || '919835200369',
                   `Hello! I am ${student.name} (${student.phone}). I would like to inquire about a library locker.`
                 )}
                 target="_blank"

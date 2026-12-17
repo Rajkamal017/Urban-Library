@@ -102,8 +102,9 @@ export default function PublicHome({
 
   const mapsUrl = settings.maps_url || DEFAULT_MAPS_URL;
   const embedUrl = getEmbedMapUrl(mapsUrl);
+  const ownerPhoneDisplay = String(settings.whatsapp || '919835200369').replace(/^91(?=\d{10}$)/, '');
   const whatsappUrl = buildWhatsAppLink(
-    settings.whatsapp || '917352017518',
+    settings.whatsapp || '919835200369',
     `Hello! I would like to know more about seats and timings at ${settings.library_name || 'The Urban Library'}.`
   );
 
@@ -162,7 +163,7 @@ export default function PublicHome({
           <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[#B0A99F]">
             <span>• Morning & Evening Shifts</span>
             <span>• {occupancy.available_lockers} Lockers Available</span>
-            <span>• 7352017518 / 9123270269</span>
+            <span>• {ownerPhoneDisplay}</span>
           </div>
         </div>
 
@@ -373,7 +374,7 @@ export default function PublicHome({
                   '2A, 2nd Floor, Shrishti Arijit Enclave, Opp. Police Line Main Gate, Hirapur, Dhanbad - 826001'}
               </p>
               <p className="text-xs text-[#7CC0FF]">
-                Contact: 7352017518 · 9123270269
+                Contact: {ownerPhoneDisplay}
               </p>
             </div>
 
@@ -387,7 +388,7 @@ export default function PublicHome({
                 <MapPin size={14} /> Google Maps Directions <ExternalLink size={13} />
               </a>
               <a
-                href={`tel:+${settings.whatsapp || '917352017518'}`}
+                href={`tel:+${settings.whatsapp || '919835200369'}`}
                 className="btn-outline px-4 py-2 text-[13px] inline-flex items-center gap-1.5"
               >
                 <Phone size={14} /> Call Desk
