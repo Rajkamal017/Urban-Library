@@ -13,6 +13,8 @@ import {
   Armchair,
   Save,
   Download,
+  KeyRound,
+  Copy,
 } from 'lucide-react';
 import {
   apiRequest,
@@ -75,6 +77,8 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
   const [selectedSeat, setSelectedSeat] = useState(null);
   const [seatMorningId, setSeatMorningId] = useState('');
   const [seatEveningId, setSeatEveningId] = useState('');
+  const [tempPinModal, setTempPinModal] = useState(null);
+  const [copiedPin, setCopiedPin] = useState(false);
   const [settingsForm, setSettingsForm] = useState(null);
 
   const loadAll = useCallback(async () => {
@@ -183,7 +187,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
   const handleAddStudent = async (e) => {
     e.preventDefault();
     try {
-      await apiRequest('/owner/students', {
+      const res = await apiRequest('/owner/students', {
         method: 'POST',
         body: JSON.stringify({
           ...addForm,
@@ -205,7 +209,32 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
         payment_mode: 'Cash',
         payment_status: 'paid',
       });
-      showToast('New student added!');
+      setCopiedPin(false);
+      setTempPinModal({
+        name: res.student.name,
+        phone: res.student.phone,
+        temp_pin: res.temp_pin,
+        title: 'Student Added · Temporary PIN',
+      });
+      showToast('New student added! Share the temporary PIN.');
+      await loadAll();
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleResetTempPin = async (stu) => {
+    if (!window.confirm(`Generate a new 6-digit temporary PIN for ${stu.name}?`)) return;
+    try {
+      const res = await apiRequest(`/owner/students/${stu.id}/reset-pin`, { method: 'POST' });
+      setCopiedPin(false);
+      setTempPinModal({
+        name: res.student.name,
+        phone: res.student.phone,
+        temp_pin: res.temp_pin,
+        title: 'Temporary PIN Reset',
+      });
+      showToast(`Temporary PIN reset for ${stu.name}.`);
       await loadAll();
     } catch (err) {
       showToast(err.message);
@@ -928,6 +957,14 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                         </button>
                         <button
                           type="button"
+                          title="Reset Temp PIN"
+                          onClick={() => handleResetTempPin(s)}
+                          className="p-1.5 rounded-lg border border-[#2A2521] text-[#7CC0FF] hover:bg-[#162231] cursor-pointer"
+                        >
+                          <KeyRound size={14} />
+                        </button>
+                        <button
+                          type="button"
                           title="Edit"
                           onClick={() => setEditStu({ ...s })}
                           className="p-1.5 rounded-lg border border-[#2A2521] text-[#B0A99F] hover:bg-[#221E1B] cursor-pointer"
@@ -1626,8 +1663,12 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
               </div>
             </div>
 
+            <p className="text-[11px] text-[#7D766D]">
+              A random 6-digit temporary PIN will be generated automatically; the student must set their own personal password on first sign-in.
+            </p>
+
             <button type="submit" className="btn-primary w-full py-2.5 text-sm cursor-pointer">
-              Add Student
+              Add Student & Generate PIN
             </button>
           </form>
         </div>
@@ -1831,6 +1872,63 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
               Save Cabin Assignment
             </button>
           </form>
+        </div>
+      )}
+
+      {/* MODAL: One-Time Temporary PIN Display */}
+      {tempPinModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-sm w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-[#F4F2EE] inline-flex items-center gap-2">
+                <KeyRound size={17} className="text-[#F0B04A]" /> {tempPinModal.title}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setTempPinModal(null)}
+                className="p-1 text-[#B0A99F] cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="bg-[#0D0C0B] rounded-xl p-4 border border-[#2A2521] text-center space-y-1.5">
+              <p className="text-xs text-[#B0A99F]">
+                {tempPinModal.name} · {tempPinModal.phone}
+              </p>
+              <p className="text-3xl font-mono font-bold tracking-widest text-[#F0B04A]">
+                {tempPinModal.temp_pin}
+              </p>
+              <p className="text-[11px] text-[#7D766D]">
+                One-time temporary PIN. Student will set their own password on first login.
+              </p>
+            </div>
+
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const text = `The Urban Library Login\nMobile: ${tempPinModal.phone}\nTemp PIN: ${tempPinModal.temp_pin}\nPortal: ${window.location.origin}`;
+                  navigator.clipboard?.writeText(text);
+                  setCopiedPin(true);
+                }}
+                className="btn-outline flex-1 py-2.5 text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Copy size={14} /> {copiedPin ? 'Copied!' : 'Copy Details'}
+              </button>
+              <a
+                href={buildWhatsAppLink(
+                  tempPinModal.phone,
+                  `Welcome to ${settings.library_name}! Your Student Portal login:\nMobile: ${tempPinModal.phone}\nTemporary PIN: ${tempPinModal.temp_pin}\nSign in at ${window.location.origin} and set your personal password.`
+                )}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-primary flex-1 py-2.5 text-xs inline-flex items-center justify-center gap-1.5"
+              >
+                <MessageCircle size={14} /> Send on WhatsApp
+              </a>
+            </div>
+          </div>
         </div>
       )}
 

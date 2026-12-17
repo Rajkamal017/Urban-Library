@@ -111,14 +111,14 @@ export default function LoginModal({ open, onClose, onLoginSuccess }) {
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#A4B0A8] mb-1">
-                  Login PIN
+                  Password / Temp PIN
                 </label>
                 <input
                   type="password"
                   required
                   value={pin}
                   onChange={(e) => setPin(e.target.value)}
-                  placeholder="Enter your PIN"
+                  placeholder="Password or 6-digit temp PIN"
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#2B362F] bg-[#111513] text-[#F1F5F2] placeholder:text-[#5F6C63] text-sm focus:outline-none focus:border-[#3B8259]"
                 />
               </div>

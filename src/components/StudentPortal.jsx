@@ -15,6 +15,7 @@ import {
   LogOut,
   Camera,
   BadgeCheck,
+  KeyRound,
 } from 'lucide-react';
 import {
   apiRequest,
@@ -55,6 +56,14 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
 
   // Receipt modal
   const [receiptPayment, setReceiptPayment] = useState(null);
+
+  // Change Password modal / First-login force change
+  const [pwModalOpen, setPwModalOpen] = useState(false);
+  const [currentPw, setCurrentPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [confirmPw, setConfirmPw] = useState('');
+  const [pwError, setPwError] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
 
   const loadStudentData = useCallback(async () => {
     try {
@@ -229,6 +238,113 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
     const lock = renewLocker ? Number(settings.locker_fee || 150) * months : 0;
     return base + lock;
   };
+
+  const handlePasswordChange = async (e) => {
+    e.preventDefault();
+    if (newPw.trim().length < 6) {
+      setPwError('New password must be at least 6 characters long.');
+      return;
+    }
+    if (newPw !== confirmPw) {
+      setPwError('Passwords do not match.');
+      return;
+    }
+    setPwBusy(true);
+    setPwError('');
+    try {
+      const res = await apiRequest(`/student/${student.id}/change-password`, {
+        method: 'POST',
+        body: JSON.stringify({
+          current_password: currentPw,
+          new_password: newPw.trim(),
+        }),
+      });
+      setPwModalOpen(false);
+      setCurrentPw('');
+      setNewPw('');
+      setConfirmPw('');
+      setToast(res.message || 'Password updated successfully.');
+      await loadStudentData();
+    } catch (err) {
+      setPwError(err.message);
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
+  if (Number(student.must_change_pin) === 1) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-14">
+        <form
+          onSubmit={handlePasswordChange}
+          className="card-surface p-6 space-y-5 shadow-2xl"
+        >
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#F0B04A] bg-[#201B14] border border-[#E5A038]/40 px-3 py-1 rounded-full">
+              <KeyRound size={13} /> First-Time Security Setup
+            </div>
+            <h1 className="text-2xl font-bold text-[#F4F2EE]">
+              Welcome, {firstName}! Set Your Password
+            </h1>
+            <p className="text-xs text-[#B0A99F]">
+              You signed in with a temporary PIN. Please create your own private password (min 6 characters) before entering your portal.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-medium text-[#B0A99F] mb-1">
+                New Personal Password *
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={newPw}
+                onChange={(e) => {
+                  setNewPw(e.target.value);
+                  setPwError('');
+                }}
+                placeholder="At least 6 characters"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-[#322C27] bg-[#11100F] text-[#F4F2EE] text-sm focus:outline-none focus:border-[#E5A038]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#B0A99F] mb-1">
+                Confirm New Password *
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={confirmPw}
+                onChange={(e) => {
+                  setConfirmPw(e.target.value);
+                  setPwError('');
+                }}
+                placeholder="Re-enter new password"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-[#322C27] bg-[#11100F] text-[#F4F2EE] text-sm focus:outline-none focus:border-[#E5A038]"
+              />
+            </div>
+          </div>
+
+          {pwError && (
+            <div className="p-2.5 rounded-lg bg-red-950/60 border border-red-800/60 text-xs text-red-300 font-medium">
+              {pwError}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={pwBusy}
+            className="btn-primary w-full py-2.5 text-sm cursor-pointer disabled:opacity-60"
+          >
+            {pwBusy ? 'Saving...' : 'Save Password & Enter Portal'}
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 space-y-8">
@@ -406,6 +522,21 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
               >
                 <RefreshCw size={15} />
                 Renew Plan
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCurrentPw('');
+                  setNewPw('');
+                  setConfirmPw('');
+                  setPwError('');
+                  setPwModalOpen(true);
+                }}
+                className="btn-outline px-4 py-2.5 text-[14px] inline-flex items-center gap-2 cursor-pointer"
+              >
+                <KeyRound size={15} />
+                Change Password
               </button>
             </div>
           </section>
@@ -1003,6 +1134,93 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
         student={student}
         settings={settings}
       />
+
+      {/* Change Password Modal */}
+      {pwModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handlePasswordChange}
+            className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-sm w-full p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-[#F4F2EE] inline-flex items-center gap-2">
+                <KeyRound size={17} className="text-[#F0B04A]" /> Change Password
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPwModalOpen(false)}
+                className="p-1 text-[#B0A99F] cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-[#B0A99F] mb-1">
+                  Current Password / PIN *
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={currentPw}
+                  onChange={(e) => {
+                    setCurrentPw(e.target.value);
+                    setPwError('');
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#322C27] bg-[#11100F] text-[#F4F2EE] text-sm focus:outline-none focus:border-[#E5A038]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#B0A99F] mb-1">
+                  New Password (min 6 chars) *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPw}
+                  onChange={(e) => {
+                    setNewPw(e.target.value);
+                    setPwError('');
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#322C27] bg-[#11100F] text-[#F4F2EE] text-sm focus:outline-none focus:border-[#E5A038]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#B0A99F] mb-1">
+                  Confirm New Password *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPw}
+                  onChange={(e) => {
+                    setConfirmPw(e.target.value);
+                    setPwError('');
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#322C27] bg-[#11100F] text-[#F4F2EE] text-sm focus:outline-none focus:border-[#E5A038]"
+                />
+              </div>
+            </div>
+
+            {pwError && (
+              <div className="p-2.5 rounded-lg bg-red-950/60 border border-red-800/60 text-xs text-red-300 font-medium">
+                {pwError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={pwBusy}
+              className="btn-primary w-full py-2.5 text-sm cursor-pointer disabled:opacity-60"
+            >
+              {pwBusy ? 'Updating...' : 'Update Password'}
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

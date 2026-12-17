@@ -2,11 +2,29 @@ import crypto from 'node:crypto';
 
 const SESSION_COOKIE_NAME = 'urban_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+export const MAX_LOGIN_ATTEMPTS = 5;
+export const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
 
 let cachedSecret = process.env.SESSION_SECRET;
 if (!cachedSecret) {
   cachedSecret = crypto.randomBytes(32).toString('hex');
   console.warn('WARNING: SESSION_SECRET not set in environment; using ephemeral secret.');
+}
+
+export function generateTempPin() {
+  return String(crypto.randomInt(100000, 1000000));
+}
+
+export function validateNewPassword(secret) {
+  const val = String(secret || '').trim();
+  if (val.length < 6 || val.length > 64) {
+    return { ok: false, message: 'Password / PIN must be 6 to 64 characters long.' };
+  }
+  const weak = new Set(['123456', '000000', '111111', '654321', 'password', '12345678']);
+  if (weak.has(val.toLowerCase())) {
+    return { ok: false, message: 'This password is too common. Please choose a stronger one.' };
+  }
+  return { ok: true, value: val };
 }
 
 // --- Password / PIN Hashing (scrypt) ---

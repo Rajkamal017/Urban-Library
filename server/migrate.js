@@ -64,7 +64,16 @@ export async function ensureSchema() {
         valid_till TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'active',
         whatsapp_reminder INTEGER NOT NULL DEFAULT 1,
+        must_change_pin INTEGER NOT NULL DEFAULT 0,
         joined_at TEXT NOT NULL
+      );
+
+      ALTER TABLE students ADD COLUMN IF NOT EXISTS must_change_pin INTEGER NOT NULL DEFAULT 0;
+
+      CREATE TABLE IF NOT EXISTS login_attempts (
+        key TEXT PRIMARY KEY,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        locked_until BIGINT
       );
 
       CREATE TABLE IF NOT EXISTS lockers (

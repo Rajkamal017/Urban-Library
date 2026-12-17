@@ -8,11 +8,15 @@ import { ensureSchema } from './migrate.js';
 import {
   attachAuth,
   clearSessionCookie,
+  generateTempPin,
   hashPin,
   isHashedPin,
+  LOCKOUT_DURATION_MS,
+  MAX_LOGIN_ATTEMPTS,
   requireOwner,
   requireSelfOrOwner,
   setSessionCookie,
+  validateNewPassword,
   verifyOwnerCredentials,
   verifyPin,
 } from './auth.js';
@@ -109,6 +113,57 @@ function validateUtr(utr) {
   return clean;
 }
 
+async function checkLoginLock(key) {
+  const { rows } = await pool.query('SELECT attempts, locked_until FROM login_attempts WHERE key = $1', [
+    key,
+  ]);
+  const row = rows[0];
+  if (!row || !row.locked_until) return { locked: false };
+  const lockedUntil = Number(row.locked_until);
+  if (Date.now() < lockedUntil) {
+    const minsLeft = Math.max(1, Math.ceil((lockedUntil - Date.now()) / 60000));
+    return {
+      locked: true,
+      message: `Too many failed login attempts. Try again in ${minsLeft} minute${minsLeft === 1 ? '' : 's'}.`,
+    };
+  }
+  // Lock expired — reset counter
+  await pool.query('DELETE FROM login_attempts WHERE key = $1', [key]);
+  return { locked: false };
+}
+
+async function recordFailedLogin(key) {
+  const { rows } = await pool.query('SELECT attempts FROM login_attempts WHERE key = $1', [key]);
+  const nextAttempts = (rows[0]?.attempts || 0) + 1;
+  const lockedUntil =
+    nextAttempts >= MAX_LOGIN_ATTEMPTS ? Date.now() + LOCKOUT_DURATION_MS : null;
+
+  await pool.query(
+    `INSERT INTO login_attempts (key, attempts, locked_until)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (key) DO UPDATE SET attempts = EXCLUDED.attempts, locked_until = EXCLUDED.locked_until`,
+    [key, nextAttempts, lockedUntil]
+  );
+
+  if (lockedUntil) {
+    return {
+      locked: true,
+      remaining: 0,
+      message: '5 failed attempts reached. Account locked for 15 minutes.',
+    };
+  }
+  const remaining = MAX_LOGIN_ATTEMPTS - nextAttempts;
+  return {
+    locked: false,
+    remaining,
+    message: `Incorrect credentials. ${remaining} attempt${remaining === 1 ? '' : 's'} left before 15-min lock.`,
+  };
+}
+
+async function clearLoginLock(key) {
+  await pool.query('DELETE FROM login_attempts WHERE key = $1', [key]);
+}
+
 // 1. Public Overview
 app.get(
   '/api/public/overview',
@@ -149,7 +204,14 @@ app.post(
     const { role, phone, pin, username, password } = req.body || {};
 
     if (role === 'owner') {
+      const ownerLockKey = `owner:${req.ip || 'local'}`;
+      const lockCheck = await checkLoginLock(ownerLockKey);
+      if (lockCheck.locked) {
+        return res.status(429).json({ ok: false, message: lockCheck.message });
+      }
+
       if (verifyOwnerCredentials(username, password)) {
+        await clearLoginLock(ownerLockKey);
         const cleanUser = String(username || '').trim();
         setSessionCookie(req, res, { role: 'owner', username: cleanUser });
         return res.json({
@@ -158,18 +220,34 @@ app.post(
           user: { name: 'Library Owner', username: cleanUser },
         });
       }
-      return res.status(401).json({ ok: false, message: 'Invalid admin username or password.' });
+
+      const failInfo = await recordFailedLogin(ownerLockKey);
+      return res
+        .status(failInfo.locked ? 429 : 401)
+        .json({ ok: false, message: failInfo.message });
     }
 
     const cleanPhone = String(phone || '').replace(/\D/g, '').slice(-10);
+    if (cleanPhone.length < 10) {
+      return res.status(400).json({ ok: false, message: 'Please enter a valid 10-digit mobile number.' });
+    }
+
+    const stuLockKey = `student:${cleanPhone}`;
+    const lockCheck = await checkLoginLock(stuLockKey);
+    if (lockCheck.locked) {
+      return res.status(429).json({ ok: false, message: lockCheck.message });
+    }
+
     const { rows } = await pool.query('SELECT * FROM students WHERE phone = $1', [cleanPhone]);
     const student = rows[0];
-    if (!student) {
-      return res.status(404).json({ ok: false, message: 'No account found with this mobile number.' });
+    if (!student || !verifyPin(pin, student.pin)) {
+      const failInfo = await recordFailedLogin(stuLockKey);
+      return res
+        .status(failInfo.locked ? 429 : 401)
+        .json({ ok: false, message: failInfo.message });
     }
-    if (!verifyPin(pin, student.pin)) {
-      return res.status(401).json({ ok: false, message: 'Incorrect PIN.' });
-    }
+
+    await clearLoginLock(stuLockKey);
 
     // Upgrade legacy plaintext PIN seamlessly if needed
     if (!isHashedPin(student.pin)) {
@@ -208,10 +286,11 @@ app.post(
     if (cleanPhone.length < 10) {
       return res.status(400).json({ ok: false, message: 'Please enter a valid 10-digit mobile number.' });
     }
-    const cleanPin = String(pin || '').trim();
-    if (cleanPin.length < 4 || cleanPin.length > 6) {
-      return res.status(400).json({ ok: false, message: 'Please enter a 4 to 6 digit login PIN.' });
+    const pinCheck = validateNewPassword(pin);
+    if (!pinCheck.ok) {
+      return res.status(400).json({ ok: false, message: pinCheck.message });
     }
+    const cleanPin = pinCheck.value;
 
     const isOnline = payment_mode === 'Online';
     let cleanUtr = null;
@@ -650,6 +729,48 @@ app.patch(
   })
 );
 
+app.post(
+  '/api/student/:id/change-password',
+  requireSelfOrOwner,
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const { current_password, new_password } = req.body || {};
+    const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
+    const student = stuRows[0];
+    if (!student) return res.status(404).json({ ok: false, message: 'Student not found.' });
+
+    const mustChange = Number(student.must_change_pin) === 1;
+    if (!mustChange && req.auth?.role !== 'owner') {
+      if (!verifyPin(current_password, student.pin)) {
+        return res.status(401).json({ ok: false, message: 'Current password / PIN is incorrect.' });
+      }
+    }
+
+    const check = validateNewPassword(new_password);
+    if (!check.ok) {
+      return res.status(400).json({ ok: false, message: check.message });
+    }
+
+    if (verifyPin(check.value, student.pin)) {
+      return res.status(400).json({
+        ok: false,
+        message: 'New password must be different from your temporary PIN.',
+      });
+    }
+
+    const { rows: updated } = await pool.query(
+      'UPDATE students SET pin = $1, must_change_pin = 0 WHERE id = $2 RETURNING *',
+      [hashPin(check.value), id]
+    );
+
+    res.json({
+      ok: true,
+      student: sanitizeStudent(updated[0]),
+      message: 'Your personal password has been updated.',
+    });
+  })
+);
+
 // 5. Protected Owner Routes
 app.use('/api/owner', requireOwner);
 
@@ -794,7 +915,6 @@ app.post(
     const {
       name,
       phone,
-      pin = '1234',
       exam_goal = 'Competitive Exam',
       plan_type = 'monthly_shift',
       shift = 'Morning',
@@ -820,6 +940,7 @@ app.post(
       return res.status(409).json({ ok: false, message: 'This mobile number is already registered.' });
     }
 
+    const tempPin = generateTempPin();
     const today = getTodayStr();
     const months = plan_type === 'quarterly' ? 3 : 1;
     const effectiveShift = plan_type === 'monthly_full' ? 'Full Day' : shift;
@@ -833,13 +954,13 @@ app.post(
       await client.query('BEGIN');
 
       const { rows: stuRows } = await client.query(
-        `INSERT INTO students (name, phone, pin, exam_goal, plan_type, shift, seat_no, locker_no, valid_till, status, whatsapp_reminder, joined_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, $11)
+        `INSERT INTO students (name, phone, pin, exam_goal, plan_type, shift, seat_no, locker_no, valid_till, status, whatsapp_reminder, must_change_pin, joined_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, 1, $11)
          RETURNING *`,
         [
           name.trim(),
           cleanPhone,
-          hashPin(String(pin || '1234')),
+          hashPin(tempPin),
           exam_goal.trim() || 'Competitive Exam',
           plan_type,
           effectiveShift,
@@ -883,13 +1004,32 @@ app.post(
       }
 
       await client.query('COMMIT');
-      res.status(201).json({ ok: true, student: sanitizeStudent(student) });
+      res.status(201).json({ ok: true, student: sanitizeStudent(student), temp_pin: tempPin });
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;
     } finally {
       client.release();
     }
+  })
+);
+
+app.post(
+  '/api/owner/students/:id/reset-pin',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
+    const student = stuRows[0];
+    if (!student) return res.status(404).json({ ok: false, message: 'Student not found.' });
+
+    const tempPin = generateTempPin();
+    const { rows: updated } = await pool.query(
+      'UPDATE students SET pin = $1, must_change_pin = 1 WHERE id = $2 RETURNING *',
+      [hashPin(tempPin), id]
+    );
+    await clearLoginLock(`student:${student.phone}`);
+
+    res.json({ ok: true, temp_pin: tempPin, student: sanitizeStudent(updated[0]) });
   })
 );
 

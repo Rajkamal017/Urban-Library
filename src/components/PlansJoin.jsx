@@ -11,7 +11,7 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [examGoal, setExamGoal] = useState('');
-  const [pin, setPin] = useState('1234');
+  const [pin, setPin] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -62,6 +62,10 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
       setError('Please enter a valid 10-digit WhatsApp/mobile number.');
       return false;
     }
+    if (pin.trim().length < 6) {
+      setError('Please create a login password / PIN with at least 6 characters.');
+      return false;
+    }
     setError('');
     return true;
   };
@@ -82,7 +86,7 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
         body: JSON.stringify({
           name: name.trim(),
           phone: phone.trim(),
-          pin: pin.trim() || '1234',
+          pin: pin.trim(),
           exam_goal: examGoal.trim() || 'Competitive Exam',
           plan_type: planType,
           shift: effectiveShift,
@@ -351,14 +355,14 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
           </div>
           <div>
             <label className="block text-xs font-medium text-[#A4B0A8] mb-1">
-              Login PIN (4 digits)
+              Create Password / PIN *
             </label>
             <input
-              type="text"
-              maxLength={6}
+              type="password"
+              maxLength={64}
               value={pin}
               onChange={(e) => setPin(e.target.value)}
-              placeholder="1234"
+              placeholder="Min 6 characters"
               className="w-full px-3.5 py-2.5 rounded-lg border border-[#2B362F] bg-[#111513] text-[#F1F5F2] placeholder:text-[#5F6C63] text-sm focus:outline-none focus:border-[#3B8259]"
             />
           </div>
