@@ -97,6 +97,7 @@ export default function PublicHome({
   theme = 'dark',
 }) {
   const [heroIdx, setHeroIdx] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
   const [landmarkTab, setLandmarkTab] = useState('banner'); // banner | building
   const [lightbox, setLightbox] = useState(null);
 
@@ -117,6 +118,14 @@ export default function PublicHome({
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, [activeSection]);
+
+  React.useEffect(() => {
+    if (heroPaused || lightbox) return undefined;
+    const timer = setInterval(() => {
+      setHeroIdx((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [heroPaused, lightbox]);
 
   const currentHero = HERO_SLIDES[heroIdx];
 
@@ -167,15 +176,37 @@ export default function PublicHome({
           </div>
         </div>
 
-        {/* Right: Interactive Real Library Photo Preview */}
-        <div className="lg:col-span-6 space-y-3">
+        {/* Right: Interactive Auto-Cycling Library Photo Preview */}
+        <div
+          className="lg:col-span-6 space-y-3"
+          onMouseEnter={() => setHeroPaused(true)}
+          onMouseLeave={() => setHeroPaused(false)}
+        >
           <div className="relative rounded-2xl overflow-hidden border border-[#2A2521] bg-[#171513] aspect-[4/3] shadow-2xl">
-            <img
-              src={currentHero.src}
-              alt={currentHero.title}
-              className="w-full h-full object-cover transition-opacity duration-300"
-            />
+            {HERO_SLIDES.map((slide, idx) => (
+              <img
+                key={slide.src}
+                src={slide.src}
+                alt={slide.title}
+                className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ease-in-out ${
+                  heroIdx === idx ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                }`}
+              />
+            ))}
             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
+            <div className="absolute top-3 right-3 flex items-center gap-1.5 bg-black/55 backdrop-blur px-2.5 py-1 rounded-full border border-white/10">
+              {HERO_SLIDES.map((slide, idx) => (
+                <button
+                  key={slide.src}
+                  type="button"
+                  aria-label={`Show slide ${idx + 1}`}
+                  onClick={() => setHeroIdx(idx)}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                    heroIdx === idx ? 'w-5 bg-[#F0B04A]' : 'w-1.5 bg-white/40 hover:bg-white/70'
+                  }`}
+                />
+              ))}
+            </div>
             <div className="absolute bottom-0 inset-x-0 p-4 sm:p-5 flex items-end justify-between gap-3">
               <div>
                 <p className="text-[11px] uppercase tracking-wider font-semibold text-[#F0B04A]">
