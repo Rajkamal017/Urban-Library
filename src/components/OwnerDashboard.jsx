@@ -57,6 +57,8 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
   });
 
   const [addStuOpen, setAddStuOpen] = useState(false);
+  const [addStuSaving, setAddStuSaving] = useState(false);
+  const [addStuError, setAddStuError] = useState('');
   const [addForm, setAddForm] = useState({
     name: '',
     phone: '',
@@ -184,13 +186,35 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
     }
   };
 
+  const openAddStudentModal = () => {
+    setAddStuError('');
+    setAddStuOpen(true);
+  };
+
   const handleAddStudent = async (e) => {
     e.preventDefault();
+    if (addStuSaving) return;
+
+    const cleanName = addForm.name.trim();
+    const cleanPhone = String(addForm.phone || '').replace(/\D/g, '').slice(-10);
+    if (!cleanName) {
+      setAddStuError('Please enter the student full name.');
+      return;
+    }
+    if (cleanPhone.length < 10) {
+      setAddStuError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+
+    setAddStuError('');
+    setAddStuSaving(true);
     try {
       const res = await apiRequest('/owner/students', {
         method: 'POST',
         body: JSON.stringify({
           ...addForm,
+          name: cleanName,
+          phone: cleanPhone,
           seat_no: addForm.seat_no ? Number(addForm.seat_no) : null,
           locker_no: addForm.locker_no ? Number(addForm.locker_no) : null,
           amount_paid: Number(addForm.amount_paid || 0),
@@ -219,7 +243,10 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
       showToast('New student added! Share the temporary PIN.');
       await loadAll();
     } catch (err) {
+      setAddStuError(err.message || 'Could not add student. Please try again.');
       showToast(err.message);
+    } finally {
+      setAddStuSaving(false);
     }
   };
 
@@ -653,7 +680,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
             </button>
             <button
               type="button"
-              onClick={() => setAddStuOpen(true)}
+              onClick={openAddStudentModal}
               className="btn-outline px-5 py-2.5 text-[14px] inline-flex items-center gap-2 cursor-pointer"
             >
               <UserPlus size={15} /> Add Student
@@ -811,7 +838,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
               </button>
               <button
                 type="button"
-                onClick={() => setAddStuOpen(true)}
+                onClick={openAddStudentModal}
                 className="btn-primary px-4 py-2 text-sm inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <UserPlus size={15} /> Add Student
@@ -1466,12 +1493,12 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
 
       {/* MODAL: Cash Payment Entry */}
       {cashModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex justify-center items-start sm:items-center overflow-y-auto overscroll-contain p-3 sm:p-4">
           <form
             onSubmit={handleCashSubmit}
-            className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-md w-full p-6 space-y-4 shadow-2xl"
+            className="my-auto bg-[#171513] rounded-2xl border border-[#2A2521] max-w-md w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[#2A2521] shrink-0">
               <h3 className="text-lg font-bold text-[#F4F2EE]">Record Cash Payment</h3>
               <button
                 type="button"
@@ -1482,83 +1509,89 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
               </button>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-[#B0A99F] mb-1">Select Student</label>
-              <select
-                required
-                value={cashForm.student_id}
-                onChange={(e) => setCashForm({ ...cashForm, student_id: e.target.value })}
-                className={inputCls}
-              >
-                <option value="">-- Select Student --</option>
-                {students.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.phone}) — {s.shift}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
+            <div className="p-5 space-y-4 overflow-y-auto overscroll-contain flex-1 min-h-0">
               <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Amount (₹)</label>
-                <input
-                  type="number"
+                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Select Student</label>
+                <select
                   required
-                  value={cashForm.amount}
-                  onChange={(e) => setCashForm({ ...cashForm, amount: e.target.value })}
+                  value={cashForm.student_id}
+                  onChange={(e) => setCashForm({ ...cashForm, student_id: e.target.value })}
+                  className={inputCls}
+                >
+                  <option value="">-- Select Student --</option>
+                  {students.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.phone}) — {s.shift}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#B0A99F] mb-1">Amount (₹)</label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    required
+                    value={cashForm.amount}
+                    onChange={(e) => setCashForm({ ...cashForm, amount: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#B0A99F] mb-1">Months</label>
+                  <select
+                    value={cashForm.months}
+                    onChange={(e) => setCashForm({ ...cashForm, months: e.target.value })}
+                    className={inputCls}
+                  >
+                    <option value="1">1 Month</option>
+                    <option value="3">3 Months</option>
+                    <option value="6">6 Months</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Note</label>
+                <input
+                  type="text"
+                  value={cashForm.note}
+                  onChange={(e) => setCashForm({ ...cashForm, note: e.target.value })}
                   className={inputCls}
                 />
               </div>
-              <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Months</label>
-                <select
-                  value={cashForm.months}
-                  onChange={(e) => setCashForm({ ...cashForm, months: e.target.value })}
-                  className={inputCls}
-                >
-                  <option value="1">1 Month</option>
-                  <option value="3">3 Months</option>
-                  <option value="6">6 Months</option>
-                </select>
-              </div>
+
+              <label className="flex items-center gap-2 text-xs text-[#F4F2EE] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={cashForm.extend_plan}
+                  onChange={(e) => setCashForm({ ...cashForm, extend_plan: e.target.checked })}
+                  className="accent-[#E5A038]"
+                />
+                Automatically extend validity date
+              </label>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-[#B0A99F] mb-1">Note</label>
-              <input
-                type="text"
-                value={cashForm.note}
-                onChange={(e) => setCashForm({ ...cashForm, note: e.target.value })}
-                className={inputCls}
-              />
+            <div className="px-5 py-4 border-t border-[#2A2521] bg-[#171513] shrink-0">
+              <button type="submit" className="btn-primary w-full py-3 text-sm cursor-pointer">
+                Save Cash Entry
+              </button>
             </div>
-
-            <label className="flex items-center gap-2 text-xs text-[#F4F2EE] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cashForm.extend_plan}
-                onChange={(e) => setCashForm({ ...cashForm, extend_plan: e.target.checked })}
-                className="accent-[#E5A038]"
-              />
-              Automatically extend validity date
-            </label>
-
-            <button type="submit" className="btn-primary w-full py-2.5 text-sm cursor-pointer">
-              Save Cash Entry
-            </button>
           </form>
         </div>
       )}
 
       {/* MODAL: Add Student */}
       {addStuOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex justify-center items-start sm:items-center overflow-y-auto overscroll-contain p-3 sm:p-4">
           <form
+            noValidate
             onSubmit={handleAddStudent}
-            className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-lg w-full p-6 space-y-4 shadow-2xl"
+            className="my-auto bg-[#171513] rounded-2xl border border-[#2A2521] max-w-lg w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[#2A2521] shrink-0">
               <h3 className="text-lg font-bold text-[#F4F2EE]">Add Student</h3>
               <button
                 type="button"
@@ -1569,119 +1602,135 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={addForm.name}
-                  onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
-                  className={inputCls}
-                />
+            <div className="p-5 space-y-4 overflow-y-auto overscroll-contain flex-1 min-h-0">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#B0A99F] mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={addForm.name}
+                    onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#B0A99F] mb-1">Mobile *</label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    required
+                    value={addForm.phone}
+                    onChange={(e) => setAddForm({ ...addForm, phone: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#B0A99F] mb-1">Exam Goal</label>
+                  <input
+                    type="text"
+                    value={addForm.exam_goal}
+                    onChange={(e) => setAddForm({ ...addForm, exam_goal: e.target.value })}
+                    placeholder="BPSC / SSC / NEET"
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#B0A99F] mb-1">Plan</label>
+                  <select
+                    value={addForm.plan_type}
+                    onChange={(e) => setAddForm({ ...addForm, plan_type: e.target.value })}
+                    className={inputCls}
+                  >
+                    <option value="monthly_shift">Monthly · Shift Wise</option>
+                    <option value="monthly_full">Monthly · Full Day</option>
+                    <option value="quarterly">3 Months Saver</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#B0A99F] mb-1">Shift</label>
+                  <select
+                    value={addForm.plan_type === 'monthly_full' ? 'Full Day' : addForm.shift}
+                    disabled={addForm.plan_type === 'monthly_full'}
+                    onChange={(e) => setAddForm({ ...addForm, shift: e.target.value })}
+                    className={inputCls}
+                  >
+                    <option value="Morning">Morning</option>
+                    <option value="Evening">Evening</option>
+                    <option value="Full Day">Full Day</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#B0A99F] mb-1">Seat No. (optional)</label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    value={addForm.seat_no}
+                    onChange={(e) => setAddForm({ ...addForm, seat_no: e.target.value })}
+                    placeholder="Blank = Free Seat"
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#B0A99F] mb-1">Locker No. (optional)</label>
+                  <select
+                    value={addForm.locker_no}
+                    onChange={(e) => setAddForm({ ...addForm, locker_no: e.target.value })}
+                    className={inputCls}
+                  >
+                    <option value="">No Locker</option>
+                    {lockers
+                      .filter((l) => l.status === 'available')
+                      .map((l) => (
+                        <option key={l.locker_no} value={l.locker_no}>
+                          Locker #{l.locker_no}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#B0A99F] mb-1">Fees Collected (₹)</label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    value={addForm.amount_paid}
+                    onChange={(e) => setAddForm({ ...addForm, amount_paid: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Mobile *</label>
-                <input
-                  type="tel"
-                  required
-                  value={addForm.phone}
-                  onChange={(e) => setAddForm({ ...addForm, phone: e.target.value })}
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Exam Goal</label>
-                <input
-                  type="text"
-                  value={addForm.exam_goal}
-                  onChange={(e) => setAddForm({ ...addForm, exam_goal: e.target.value })}
-                  placeholder="BPSC / SSC / NEET"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Plan</label>
-                <select
-                  value={addForm.plan_type}
-                  onChange={(e) => setAddForm({ ...addForm, plan_type: e.target.value })}
-                  className={inputCls}
-                >
-                  <option value="monthly_shift">Monthly · Shift Wise</option>
-                  <option value="monthly_full">Monthly · Full Day</option>
-                  <option value="quarterly">3 Months Saver</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Shift</label>
-                <select
-                  value={addForm.plan_type === 'monthly_full' ? 'Full Day' : addForm.shift}
-                  disabled={addForm.plan_type === 'monthly_full'}
-                  onChange={(e) => setAddForm({ ...addForm, shift: e.target.value })}
-                  className={inputCls}
-                >
-                  <option value="Morning">Morning</option>
-                  <option value="Evening">Evening</option>
-                  <option value="Full Day">Full Day</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Seat No. (optional)</label>
-                <input
-                  type="number"
-                  value={addForm.seat_no}
-                  onChange={(e) => setAddForm({ ...addForm, seat_no: e.target.value })}
-                  placeholder="Blank = Free Seat"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Locker No. (optional)</label>
-                <select
-                  value={addForm.locker_no}
-                  onChange={(e) => setAddForm({ ...addForm, locker_no: e.target.value })}
-                  className={inputCls}
-                >
-                  <option value="">No Locker</option>
-                  {lockers
-                    .filter((l) => l.status === 'available')
-                    .map((l) => (
-                      <option key={l.locker_no} value={l.locker_no}>
-                        Locker #{l.locker_no}
-                      </option>
-                    ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Fees Collected (₹)</label>
-                <input
-                  type="number"
-                  value={addForm.amount_paid}
-                  onChange={(e) => setAddForm({ ...addForm, amount_paid: e.target.value })}
-                  className={inputCls}
-                />
-              </div>
+
+              <p className="text-[11px] text-[#7D766D]">
+                A random 6-digit temporary PIN will be generated automatically; the student must set their own personal password on first sign-in.
+              </p>
             </div>
 
-            <p className="text-[11px] text-[#7D766D]">
-              A random 6-digit temporary PIN will be generated automatically; the student must set their own personal password on first sign-in.
-            </p>
-
-            <button type="submit" className="btn-primary w-full py-2.5 text-sm cursor-pointer">
-              Add Student & Generate PIN
-            </button>
+            <div className="px-5 py-4 border-t border-[#2A2521] bg-[#171513] shrink-0 space-y-2.5">
+              {addStuError && (
+                <p className="text-xs text-[#F28B82] bg-[#2B1517] border border-[#E05252]/40 rounded-lg px-3 py-2">
+                  {addStuError}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={addStuSaving}
+                className="btn-primary w-full py-3 text-sm font-semibold cursor-pointer disabled:opacity-60"
+              >
+                {addStuSaving ? 'Adding Student...' : 'Add Student & Generate PIN'}
+              </button>
+            </div>
           </form>
         </div>
       )}
 
       {/* MODAL: Edit Student */}
       {editStu && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex justify-center items-start sm:items-center overflow-y-auto overscroll-contain p-3 sm:p-4">
           <form
             onSubmit={handleEditSave}
-            className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-md w-full p-6 space-y-4 shadow-2xl"
+            className="my-auto bg-[#171513] rounded-2xl border border-[#2A2521] max-w-md w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[#2A2521] shrink-0">
               <h3 className="text-lg font-bold text-[#F4F2EE]">Edit: {editStu.name}</h3>
               <button
                 type="button"
@@ -1692,75 +1741,80 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="col-span-2">
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Full Name</label>
-                <input
-                  type="text"
-                  value={editStu.name}
-                  onChange={(e) => setEditStu({ ...editStu, name: e.target.value })}
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Shift</label>
-                <select
-                  value={editStu.shift}
-                  onChange={(e) => setEditStu({ ...editStu, shift: e.target.value })}
-                  className={inputCls}
-                >
-                  <option value="Morning">Morning</option>
-                  <option value="Evening">Evening</option>
-                  <option value="Full Day">Full Day</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Valid Till</label>
-                <input
-                  type="date"
-                  value={editStu.valid_till}
-                  onChange={(e) => setEditStu({ ...editStu, valid_till: e.target.value })}
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Seat No.</label>
-                <input
-                  type="number"
-                  value={editStu.seat_no || ''}
-                  onChange={(e) => setEditStu({ ...editStu, seat_no: e.target.value })}
-                  placeholder="Free Seat"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#B0A99F] mb-1">Status</label>
-                <select
-                  value={editStu.status}
-                  onChange={(e) => setEditStu({ ...editStu, status: e.target.value })}
-                  className={inputCls}
-                >
-                  <option value="active">Active</option>
-                  <option value="pending_verification">UPI Pending</option>
-                  <option value="pending_cash">Pending Cash</option>
-                  <option value="expired">Expired</option>
-                </select>
+            <div className="p-5 overflow-y-auto overscroll-contain flex-1 min-h-0">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#B0A99F] mb-1">Full Name</label>
+                  <input
+                    type="text"
+                    value={editStu.name}
+                    onChange={(e) => setEditStu({ ...editStu, name: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#B0A99F] mb-1">Shift</label>
+                  <select
+                    value={editStu.shift}
+                    onChange={(e) => setEditStu({ ...editStu, shift: e.target.value })}
+                    className={inputCls}
+                  >
+                    <option value="Morning">Morning</option>
+                    <option value="Evening">Evening</option>
+                    <option value="Full Day">Full Day</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#B0A99F] mb-1">Valid Till</label>
+                  <input
+                    type="date"
+                    value={editStu.valid_till}
+                    onChange={(e) => setEditStu({ ...editStu, valid_till: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#B0A99F] mb-1">Seat No.</label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    value={editStu.seat_no || ''}
+                    onChange={(e) => setEditStu({ ...editStu, seat_no: e.target.value })}
+                    placeholder="Free Seat"
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#B0A99F] mb-1">Status</label>
+                  <select
+                    value={editStu.status}
+                    onChange={(e) => setEditStu({ ...editStu, status: e.target.value })}
+                    className={inputCls}
+                  >
+                    <option value="active">Active</option>
+                    <option value="pending_verification">UPI Pending</option>
+                    <option value="pending_cash">Pending Cash</option>
+                    <option value="expired">Expired</option>
+                  </select>
+                </div>
               </div>
             </div>
 
-            <button type="submit" className="btn-primary w-full py-2.5 text-sm cursor-pointer">
-              Save Changes
-            </button>
+            <div className="px-5 py-4 border-t border-[#2A2521] bg-[#171513] shrink-0">
+              <button type="submit" className="btn-primary w-full py-3 text-sm cursor-pointer">
+                Save Changes
+              </button>
+            </div>
           </form>
         </div>
       )}
 
       {/* MODAL: Locker Assign */}
       {selectedLocker && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex justify-center items-start sm:items-center overflow-y-auto overscroll-contain p-3 sm:p-4">
           <form
             onSubmit={handleLockerAssign}
-            className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-sm w-full p-6 space-y-4 shadow-2xl"
+            className="my-auto bg-[#171513] rounded-2xl border border-[#2A2521] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#F4F2EE]">
@@ -1802,10 +1856,10 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
 
       {/* MODAL: Assign Cabin Seat */}
       {selectedSeat && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex justify-center items-start sm:items-center overflow-y-auto overscroll-contain p-3 sm:p-4">
           <form
             onSubmit={handleSeatAssign}
-            className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-sm w-full p-6 space-y-4 shadow-2xl"
+            className="my-auto bg-[#171513] rounded-2xl border border-[#2A2521] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#F4F2EE]">
@@ -1877,8 +1931,8 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
 
       {/* MODAL: One-Time Temporary PIN Display */}
       {tempPinModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-sm w-full p-6 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex justify-center items-start sm:items-center overflow-y-auto overscroll-contain p-3 sm:p-4">
+          <div className="my-auto bg-[#171513] rounded-2xl border border-[#2A2521] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#F4F2EE] inline-flex items-center gap-2">
                 <KeyRound size={17} className="text-[#F0B04A]" /> {tempPinModal.title}
@@ -1934,8 +1988,8 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
 
       {/* MODAL: Printable Attendance QR Poster */}
       {qrPosterOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex justify-center items-start sm:items-center overflow-y-auto overscroll-contain p-3 sm:p-4">
+          <div className="my-auto bg-[#171513] rounded-2xl border border-[#2A2521] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 text-center space-y-4 shadow-2xl">
             <div className="flex items-center justify-between text-left">
               <span className="text-xs font-semibold text-[#F0B04A] uppercase">
                 {settings.library_name}
