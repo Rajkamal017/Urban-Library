@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Menu, X, Sun, Moon } from 'lucide-react';
 import UrbanLogo from './UrbanLogo';
 
 export default function Navbar({
   libraryName = 'The Urban Library · Dhanbad',
   role,
   activeTab,
+  theme = 'dark',
+  onToggleTheme,
   onNavigate,
   onOpenLogin,
   onLogout,
@@ -105,17 +107,52 @@ export default function Navbar({
               Login
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            title={theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+            aria-label="Toggle theme"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#2A2521] bg-[#171513] text-xs font-medium text-[#B0A99F] hover:text-[#F4F2EE] hover:bg-[#221E1B] cursor-pointer transition-colors"
+          >
+            {theme === 'dark' ? (
+              <>
+                <Sun size={14} className="text-[#F0B04A]" />
+                <span>Light</span>
+              </>
+            ) : (
+              <>
+                <Moon size={14} className="text-[#1D6FD1]" />
+                <span>Dark</span>
+              </>
+            )}
+          </button>
         </nav>
 
-        {/* Mobile menu toggle */}
-        <button
-          type="button"
-          onClick={() => setMobileOpen((v) => !v)}
-          className="md:hidden p-2 rounded-lg text-[#F4F2EE] hover:bg-[#201B14]"
-          aria-label="Toggle Menu"
-        >
-          {mobileOpen ? <X size={20} /> : <Menu size={20} />}
-        </button>
+        {/* Mobile controls */}
+        <div className="md:hidden flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            title={theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+            aria-label="Toggle theme"
+            className="p-2 rounded-lg border border-[#2A2521] bg-[#171513] text-[#F4F2EE]"
+          >
+            {theme === 'dark' ? (
+              <Sun size={17} className="text-[#F0B04A]" />
+            ) : (
+              <Moon size={17} className="text-[#1D6FD1]" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileOpen((v) => !v)}
+            className="p-2 rounded-lg text-[#F4F2EE] hover:bg-[#201B14]"
+            aria-label="Toggle Menu"
+          >
+            {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
+        </div>
       </div>
 
       {/* Mobile Dropdown */}

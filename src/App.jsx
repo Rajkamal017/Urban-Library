@@ -8,8 +8,28 @@ import OwnerDashboard from './components/OwnerDashboard';
 import { apiRequest } from './lib/api';
 
 const SESSION_KEY = 'urban_library_session_v1';
+const THEME_KEY = 'urban_library_theme_v1';
 
 export default function App() {
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
   const [overview, setOverview] = useState({
     settings: {
       library_name: 'The Urban Library · Dhanbad',
@@ -100,8 +120,8 @@ export default function App() {
     saveSession({ role: 'student', studentId: student.id });
     setJoinNotice(
       paymentMode === 'Online'
-        ? `Swagat hai ${student.name}! Aapki membership active ho gayi hai.`
-        : `Booking confirm ho gayi hai ${student.name}! Counter par cash jama karein taaki membership active ho.`
+        ? `Welcome, ${student.name}! Your membership is now active.`
+        : `Booking confirmed for ${student.name}! Please pay cash at the counter to activate your membership.`
     );
     setActiveTab('student-dashboard');
     fetchOverview();
@@ -122,6 +142,8 @@ export default function App() {
         libraryName={overview.settings?.library_name || 'The Urban Library · Dhanbad'}
         role={role}
         activeTab={activeTab}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onNavigate={handleNavigate}
         onOpenLogin={() => setLoginOpen(true)}
         onLogout={handleLogout}
@@ -133,6 +155,7 @@ export default function App() {
             settings={overview.settings}
             occupancy={overview.occupancy}
             activeSection={activeTab}
+            theme={theme}
             onJoinClick={() => handleNavigate('plans')}
           />
         )}

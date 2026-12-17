@@ -11,7 +11,7 @@ export async function apiRequest(path, options = {}) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.message || 'Kuch error aa gaya, dobara try karein.');
+    throw new Error(data.message || 'Something went wrong. Please try again.');
   }
   return data;
 }
@@ -41,7 +41,7 @@ export function buildWhatsAppLink(phone, message) {
 }
 
 export function planLabel(planType) {
-  if (planType === 'monthly_full') return 'Monthly · Full day';
-  if (planType === 'quarterly') return '3 mahine ya zyada';
-  return 'Monthly · Shift wise';
+  if (planType === 'monthly_full') return 'Monthly · Full Day';
+  if (planType === 'quarterly') return '3 Months Saver';
+  return 'Monthly · Shift Wise';
 }

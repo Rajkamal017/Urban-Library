@@ -87,7 +87,7 @@ export default function LoginModal({ open, onClose, onLoginSuccess }) {
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-md w-full p-6 space-y-5 shadow-2xl">
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold text-[#F4F2EE]">Login karein</h2>
+          <h2 className="text-xl font-bold text-[#F4F2EE]">Sign In</h2>
           <button
             type="button"
             onClick={onClose}
@@ -195,7 +195,7 @@ export default function LoginModal({ open, onClose, onLoginSuccess }) {
             disabled={loading}
             className="btn-primary w-full py-2.5 text-sm cursor-pointer disabled:opacity-60"
           >
-            {loading ? 'Checking...' : mode === 'owner' ? 'Owner Dashboard kholein' : 'Login karein'}
+            {loading ? 'Checking...' : mode === 'owner' ? 'Open Owner Dashboard' : 'Sign In'}
           </button>
         </form>
 

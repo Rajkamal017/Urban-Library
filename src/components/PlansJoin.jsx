@@ -51,12 +51,12 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
 
   const validateForm = () => {
     if (!name.trim()) {
-      setError('Kripya apna poora naam daalein.');
+      setError('Please enter your full name.');
       return false;
     }
     const digits = phone.replace(/\D/g, '');
     if (digits.length < 10) {
-      setError('Kripya sahi 10-digit WhatsApp/mobile number daalein.');
+      setError('Please enter a valid 10-digit WhatsApp/mobile number.');
       return false;
     }
     setError('');
@@ -106,8 +106,8 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-[#F1F5F2]">Apna plan chuniye</h1>
-          <p className="text-[15px] text-[#A4B0A8] mt-1">Monthly ya 3 mahine se zyada</p>
+          <h1 className="text-3xl font-bold tracking-tight text-[#F1F5F2]">Choose Your Plan</h1>
+          <p className="text-[15px] text-[#A4B0A8] mt-1">Monthly or 3-month saver plans</p>
         </div>
         <button
           type="button"
@@ -128,13 +128,13 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[13px] text-[#B0A99F]">Monthly · Shift wise</span>
+            <span className="text-[13px] text-[#B0A99F]">Monthly · Shift Wise</span>
             {planType === 'monthly_shift' && <Check size={16} className="text-[#F0B04A]" />}
           </div>
           <p className="text-[22px] font-bold text-[#F1F5F2] mt-1.5">
             {formatRupee(prices.monthlyShift)}
           </p>
-          <p className="text-xs text-[#707D74] mt-1">8 ghante daily · Morning ya Evening</p>
+          <p className="text-xs text-[#707D74] mt-1">8 hours daily · Morning or Evening</p>
         </button>
 
         <button
@@ -145,13 +145,13 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[13px] text-[#B0A99F]">Monthly · Full day</span>
+            <span className="text-[13px] text-[#B0A99F]">Monthly · Full Day</span>
             {planType === 'monthly_full' && <Check size={16} className="text-[#F0B04A]" />}
           </div>
           <p className="text-[22px] font-bold text-[#F1F5F2] mt-1.5">
             {formatRupee(prices.monthlyFull)}
           </p>
-          <p className="text-xs text-[#707D74] mt-1">16 ghante daily · 6 AM – 10 PM</p>
+          <p className="text-xs text-[#707D74] mt-1">16 hours daily · 6 AM – 10 PM</p>
         </button>
 
         <button
@@ -162,9 +162,9 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[13px] text-[#A4B0A8]">3 mahine ya zyada</span>
+            <span className="text-[13px] text-[#A4B0A8]">3 Months Saver</span>
             <span className="text-[11px] font-semibold bg-[#E5A038] text-[#0D0C0B] px-2 py-0.5 rounded-full inline-flex items-center gap-1">
-              <Sparkles size={10} /> Bachat
+              <Sparkles size={10} /> Save
             </span>
           </div>
           <p className="text-[22px] font-bold text-[#F1F5F2] mt-1.5">
@@ -186,7 +186,7 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
               </p>
             </div>
             <span className="text-xs font-medium text-[#F0B04A] bg-[#121110] px-3 py-1 rounded-full border border-[#E5A038]/40">
-              Dono shifts included
+              Both shifts included
             </span>
           </div>
         ) : (
@@ -201,7 +201,7 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
               <div className="flex items-center justify-between">
                 <span className="text-[13px] text-[#A4B0A8]">Morning</span>
                 <span className="text-xs text-[#F0B04A] font-medium">
-                  {occupancy.morning_available} seats khali
+                  {occupancy.morning_available} seats available
                 </span>
               </div>
               <p className="text-[19px] font-bold text-[#F1F5F2] mt-1">
@@ -219,7 +219,7 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
               <div className="flex items-center justify-between">
                 <span className="text-[13px] text-[#A4B0A8]">Evening</span>
                 <span className="text-xs text-[#7CC0FF] font-medium">
-                  {occupancy.evening_available} seats khali
+                  {occupancy.evening_available} seats available
                 </span>
               </div>
               <p className="text-[19px] font-bold text-[#F1F5F2] mt-1">
@@ -273,10 +273,10 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
             </div>
             <p className="text-[20px] font-bold text-[#F1F5F2] mt-1">
               {formatRupee(prices.lockerMonthly)}
-              <span className="text-xs font-normal text-[#A4B0A8]">/mahina</span>
+              <span className="text-xs font-normal text-[#A4B0A8]">/month</span>
             </p>
             <p className="text-xs text-[#707D74] mt-1">
-              {occupancy.available_lockers} lockers khali hain
+              {occupancy.available_lockers} lockers available
             </p>
           </button>
         </div>
@@ -286,9 +286,9 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
       <div className="card-surface p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#263029] pb-4">
           <div>
-            <h3 className="text-[16px] font-semibold text-[#F1F5F2]">Aapki details</h3>
+            <h3 className="text-[16px] font-semibold text-[#F1F5F2]">Your Details</h3>
             <p className="text-xs text-[#A4B0A8]">
-              Admission ke baad isi mobile number se Student Portal login hoga
+              Use this mobile number to sign in to the Student Portal after registration
             </p>
           </div>
           <div className="text-left sm:text-right">
@@ -299,7 +299,7 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
-            <label className="block text-xs font-medium text-[#A4B0A8] mb-1">Poora Naam *</label>
+            <label className="block text-xs font-medium text-[#A4B0A8] mb-1">Full Name *</label>
             <input
               type="text"
               value={name}
@@ -360,7 +360,7 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
             onClick={handleOnlineClick}
             className="btn-primary px-6 py-2.5 text-[14px] cursor-pointer disabled:opacity-60"
           >
-            Online pay karein ({formatRupee(prices.total)})
+            Pay Online ({formatRupee(prices.total)})
           </button>
 
           <button
@@ -369,7 +369,7 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
             onClick={() => submitJoin('Cash')}
             className="btn-outline px-5 py-2.5 text-[14px] cursor-pointer disabled:opacity-60"
           >
-            Counter par cash dunga
+            Pay Cash at Counter
           </button>
         </div>
       </div>
@@ -380,8 +380,8 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
           <div className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-md w-full p-6 space-y-5 shadow-2xl">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-bold text-[#F4F2EE]">UPI se Online Pay karein</h3>
-                <p className="text-xs text-[#B0A99F]">GPay, PhonePe, Paytm ya BHIM scan karein</p>
+                <h3 className="text-lg font-bold text-[#F4F2EE]">Pay Online via UPI</h3>
+                <p className="text-xs text-[#B0A99F]">Scan with GPay, PhonePe, Paytm, or BHIM</p>
               </div>
               <button
                 type="button"
@@ -404,7 +404,7 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
 
             <div className="flex items-center gap-2 text-xs text-[#B0A99F]">
               <ShieldCheck size={16} className="text-[#F0B04A] shrink-0" />
-              <span>Payment confirm hote hi aapki membership turant active ho jayegi.</span>
+              <span>Your membership activates immediately after payment confirmation.</span>
             </div>
 
             <div className="flex gap-3">
@@ -414,7 +414,7 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
                 onClick={() => submitJoin('Online')}
                 className="btn-primary flex-1 py-2.5 text-sm cursor-pointer disabled:opacity-60"
               >
-                {loading ? 'Processing...' : 'Haan, Pay kar diya'}
+                {loading ? 'Processing...' : "Yes, I've Paid"}
               </button>
               <button
                 type="button"

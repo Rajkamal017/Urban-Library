@@ -33,12 +33,12 @@ const HERO_SLIDES = [
   {
     src: '/images/jee-booth.webp',
     title: 'Dedicated Exam Prep Cabin (A-16)',
-    subtitle: 'JEE, NEET, UPSC, SSC, BPSC aspirants ke liye ideal space',
+    subtitle: 'Ideal setup for JEE, NEET, UPSC, SSC & BPSC aspirants',
   },
   {
     src: '/images/laptop-booth.webp',
-    title: 'Online Classes & Laptop Friendly',
-    subtitle: 'High-speed WiFi aur desk power socket har booth mein',
+    title: 'Laptop & Online Lecture Friendly',
+    subtitle: 'High-speed WiFi and dedicated power sockets in every booth',
   },
 ];
 
@@ -47,37 +47,37 @@ const GALLERY_ITEMS = [
     src: '/images/booths-lockers.webp',
     tag: 'Study Hall',
     title: 'Wooden Cabins & Personal Lockers',
-    desc: 'Har seat ke upar alag key-lockable cabinet aur ergonomic cushioned chair.',
+    desc: 'Individual key-lockable overhead cabinet and ergonomic cushioned chair at every seat.',
   },
   {
     src: '/images/jee-booth.webp',
     tag: 'Focus Zone',
     title: 'Individual Partitioned Desk',
-    desc: 'Apni books, planner aur study timetable aaraam se set karein.',
+    desc: 'Organize your books, study planners, and daily timetable comfortably.',
   },
   {
     src: '/images/laptop-booth.webp',
     tag: 'Online Prep',
     title: 'Laptop & Lecture Ready',
-    desc: 'Har desk par charging point aur fast WiFi online classes ke liye.',
+    desc: 'Desk charging point and fast WiFi built for uninterrupted online classes.',
   },
   {
     src: '/images/hallway.webp',
     tag: 'Ambience',
     title: 'Calm LED-Lit Entry Corridor',
-    desc: 'Shaant, saaf aur positive study environment subah 6 se raat 10 tak.',
+    desc: 'Quiet, clean, and positive study environment from 6:00 AM to 10:00 PM.',
   },
   {
     src: '/images/reception.webp',
     tag: 'Help Desk',
     title: 'Reception & Admission Counter',
-    desc: 'Seedhe counter par aakar visit karein, cash fees aur locker lein.',
+    desc: 'Visit the desk directly for walk-in admissions, cash fees, and locker keys.',
   },
   {
     src: '/images/wall-art.webp',
     tag: 'Interiors',
     title: 'Warm Aesthetic Study Walls',
-    desc: 'Thakaan kam karne wali warm ambient lighting aur clean decor.',
+    desc: 'Thoughtful warm ambient lighting and decor designed to reduce study fatigue.',
   },
 ];
 
@@ -89,7 +89,13 @@ function getEmbedMapUrl(mapsUrl) {
   return 'https://maps.google.com/maps?q=23.8052564,86.4432654&z=16&output=embed';
 }
 
-export default function PublicHome({ settings, occupancy, onJoinClick, activeSection }) {
+export default function PublicHome({
+  settings,
+  occupancy,
+  onJoinClick,
+  activeSection,
+  theme = 'dark',
+}) {
   const [heroIdx, setHeroIdx] = useState(0);
   const [landmarkTab, setLandmarkTab] = useState('banner'); // banner | building
   const [lightbox, setLightbox] = useState(null);
@@ -98,7 +104,7 @@ export default function PublicHome({ settings, occupancy, onJoinClick, activeSec
   const embedUrl = getEmbedMapUrl(mapsUrl);
   const whatsappUrl = buildWhatsAppLink(
     settings.whatsapp || '917352017518',
-    `Namaste! Mujhe ${settings.library_name || 'The Urban Library'} ke baare mein jaankari chahiye (seats aur timing).`
+    `Hello! I would like to know more about seats and timings at ${settings.library_name || 'The Urban Library'}.`
   );
 
   React.useEffect(() => {
@@ -125,11 +131,11 @@ export default function PublicHome({ settings, occupancy, onJoinClick, activeSec
 
           <div className="space-y-3">
             <h1 className="text-3xl sm:text-[40px] font-bold tracking-tight text-[#F4F2EE] leading-[1.15]">
-              Shaant jagah, <span className="text-[#F0B04A]">poora focus</span>
+              A quiet space <span className="text-[#F0B04A]">made for focus</span>
             </h1>
             <p className="text-[16px] text-[#B0A99F] leading-relaxed">
-              Self-study library. Jo seat khali ho, wahan baithiye — warm wooden cabins, personal
-              key lockers, AC hall aur high-speed WiFi ke saath.
+              Self-study library with open seating — pick any available cabin with warm wooden
+              desks, personal key lockers, AC hall, and high-speed WiFi.
             </p>
           </div>
 
@@ -139,7 +145,7 @@ export default function PublicHome({ settings, occupancy, onJoinClick, activeSec
               onClick={onJoinClick}
               className="btn-primary px-6 py-2.5 text-[14px] inline-flex items-center gap-2 cursor-pointer"
             >
-              Join karein
+              Join Now
               <ArrowRight size={16} />
             </button>
             <a
@@ -149,13 +155,13 @@ export default function PublicHome({ settings, occupancy, onJoinClick, activeSec
               className="btn-outline px-5 py-2.5 text-[14px] inline-flex items-center gap-2"
             >
               <MessageCircle size={16} />
-              WhatsApp par poochein
+              Ask on WhatsApp
             </a>
           </div>
 
           <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[#B0A99F]">
             <span>• Morning & Evening Shifts</span>
-            <span>• {occupancy.available_lockers} Lockers Khali</span>
+            <span>• {occupancy.available_lockers} Lockers Available</span>
             <span>• 7352017518 / 9123270269</span>
           </div>
         </div>
@@ -207,10 +213,10 @@ export default function PublicHome({ settings, occupancy, onJoinClick, activeSec
         </div>
       </section>
 
-      {/* Abhi seats khali */}
+      {/* Seats Available Now */}
       <section className="space-y-3.5">
         <div className="flex items-center justify-between">
-          <h2 className="text-[18px] font-semibold text-[#F4F2EE]">Abhi seats khali</h2>
+          <h2 className="text-[18px] font-semibold text-[#F4F2EE]">Seats Available Now</h2>
           <span className="text-xs font-medium text-[#7CC0FF] bg-[#162231] border border-[#2C629E]/50 px-2.5 py-1 rounded-full">
             Live availability
           </span>
@@ -256,10 +262,10 @@ export default function PublicHome({ settings, occupancy, onJoinClick, activeSec
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
             <h2 className="text-[18px] font-semibold text-[#F4F2EE] inline-flex items-center gap-2">
-              <Camera size={18} className="text-[#F0B04A]" /> Andar ka mahaul dekhein
+              <Camera size={18} className="text-[#F0B04A]" /> Inside the Library
             </h2>
             <p className="text-xs text-[#B0A99F] mt-0.5">
-              The Urban Library · Dhanbad ki asli photos (click karke bada dekhein)
+              Real photos from The Urban Library · Dhanbad (click any photo to enlarge)
             </p>
           </div>
         </div>
@@ -307,7 +313,7 @@ export default function PublicHome({ settings, occupancy, onJoinClick, activeSec
 
           <div className="card-surface p-5">
             <div className="flex items-center justify-between text-[#B0A99F] text-[13px]">
-              <span>Aaram</span>
+              <span>Comfort</span>
               <Wind size={16} className="text-[#7CC0FF]" />
             </div>
             <p className="text-[20px] font-bold text-[#F4F2EE] mt-1.5">AC</p>
@@ -316,24 +322,24 @@ export default function PublicHome({ settings, occupancy, onJoinClick, activeSec
 
           <div className="card-surface p-5">
             <div className="flex items-center justify-between text-[#B0A99F] text-[13px]">
-              <span>Saman</span>
+              <span>Storage</span>
               <Lock size={16} className="text-[#F0B04A]" />
             </div>
             <p className="text-[20px] font-bold text-[#F4F2EE] mt-1.5">Locker</p>
             <p className="text-xs text-[#7D766D] mt-1">
-              {occupancy.available_lockers} khali lockers available
+              {occupancy.available_lockers} lockers available
             </p>
           </div>
 
           <div className="card-surface p-5">
             <div className="flex items-center justify-between text-[#B0A99F] text-[13px]">
-              <span>Timing</span>
+              <span>Timings</span>
               <Clock size={16} className="text-[#F0B04A]" />
             </div>
             <p className="text-[17px] sm:text-[18px] font-bold text-[#F4F2EE] mt-1.5">
               {settings.full_timing || '6:00 AM – 10:00 PM'}
             </p>
-            <p className="text-xs text-[#7D766D] mt-1">Roz khula (Sunday bhi)</p>
+            <p className="text-xs text-[#7D766D] mt-1">Open daily (including Sundays)</p>
           </div>
         </div>
 
@@ -353,9 +359,9 @@ export default function PublicHome({ settings, occupancy, onJoinClick, activeSec
         </div>
       </section>
 
-      {/* Location / Contact + Landmark Recognition */}
+      {/* Location & Landmarks */}
       <section id="section-contact" className="space-y-3.5 scroll-mt-24">
-        <h2 className="text-[18px] font-semibold text-[#F4F2EE]">Location & Pehchan</h2>
+        <h2 className="text-[18px] font-semibold text-[#F4F2EE]">Location & Landmarks</h2>
         <div className="card-surface p-5 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
@@ -391,28 +397,37 @@ export default function PublicHome({ settings, occupancy, onJoinClick, activeSec
                 onClick={onJoinClick}
                 className="btn-primary px-4 py-2 text-[13px] cursor-pointer"
               >
-                Seat Book Karein
+                Book a Seat
               </button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            {/* Interactive Map */}
-            <div className="lg:col-span-7 rounded-xl overflow-hidden border border-[#2A2521] bg-[#11100F] h-64 sm:h-72">
+            {/* Interactive Map (adapts to Light/Dark theme) */}
+            <div className="lg:col-span-7 relative rounded-xl overflow-hidden border border-[#2A2521] bg-[#11100F] h-64 sm:h-72">
               <iframe
                 title="The Urban Library Dhanbad Location Map"
                 src={embedUrl}
+                style={
+                  theme === 'dark'
+                    ? {
+                        filter:
+                          'invert(92%) hue-rotate(180deg) saturate(85%) brightness(90%) contrast(95%)',
+                      }
+                    : undefined
+                }
                 className="w-full h-full border-0"
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
                 allowFullScreen
               />
+              <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/5 rounded-xl" />
             </div>
 
             {/* Landmark Photo Switcher (Banner / Building) */}
             <div className="lg:col-span-5 flex flex-col rounded-xl overflow-hidden border border-[#2A2521] bg-[#11100F] h-64 sm:h-72">
               <div className="flex items-center justify-between px-3 py-2 border-b border-[#2A2521] bg-[#171513]">
-                <span className="text-xs font-medium text-[#B0A99F]">Bahar se Pehchan</span>
+                <span className="text-xs font-medium text-[#B0A99F]">Exterior Landmark</span>
                 <div className="flex gap-1.5">
                   <button
                     type="button"

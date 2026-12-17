@@ -77,9 +77,9 @@ async function computeOccupancy(settings) {
 }
 
 function formatPlanLabel(planType) {
-  if (planType === 'monthly_full') return 'Monthly · Full day';
-  if (planType === 'quarterly') return '3 mahine ya zyada';
-  return 'Monthly · Shift wise';
+  if (planType === 'monthly_full') return 'Monthly · Full Day';
+  if (planType === 'quarterly') return '3 Months Saver';
+  return 'Monthly · Shift Wise';
 }
 
 // 1. Public Overview
@@ -106,17 +106,17 @@ app.post(
           user: { name: 'Library Owner', username: 'admin' },
         });
       }
-      return res.status(401).json({ ok: false, message: 'Galat admin username ya password.' });
+      return res.status(401).json({ ok: false, message: 'Invalid admin username or password.' });
     }
 
     const cleanPhone = String(phone || '').replace(/\D/g, '').slice(-10);
     const { rows } = await pool.query('SELECT * FROM students WHERE phone = $1', [cleanPhone]);
     const student = rows[0];
     if (!student) {
-      return res.status(404).json({ ok: false, message: 'Is mobile number se koi account nahi mila.' });
+      return res.status(404).json({ ok: false, message: 'No account found with this mobile number.' });
     }
     if (String(pin || '') !== String(student.pin)) {
-      return res.status(401).json({ ok: false, message: 'Galat PIN. Demo ke liye 1234 try karein.' });
+      return res.status(401).json({ ok: false, message: 'Incorrect PIN. Try 1234 for demo accounts.' });
     }
 
     return res.json({
@@ -153,11 +153,11 @@ app.post(
     } = req.body || {};
 
     if (!name || !name.trim()) {
-      return res.status(400).json({ ok: false, message: 'Apna naam zaroor daalein.' });
+      return res.status(400).json({ ok: false, message: 'Please enter your full name.' });
     }
     const cleanPhone = String(phone || '').replace(/\D/g, '').slice(-10);
     if (cleanPhone.length < 10) {
-      return res.status(400).json({ ok: false, message: '10-digit mobile number daalein.' });
+      return res.status(400).json({ ok: false, message: 'Please enter a valid 10-digit mobile number.' });
     }
 
     const { rows: existing } = await pool.query('SELECT id FROM students WHERE phone = $1', [
@@ -166,7 +166,7 @@ app.post(
     if (existing.length > 0) {
       return res.status(409).json({
         ok: false,
-        message: 'Ye mobile number pehle se registered hai. Login karke plan renew karein.',
+        message: 'This mobile number is already registered. Please sign in to renew.',
       });
     }
 
@@ -251,7 +251,7 @@ app.post(
           formatPlanLabel(plan_type),
           effectiveShift,
           months,
-          isOnline ? 'New Joining (UPI)' : 'Counter par cash dunga',
+          isOnline ? 'New Joining (UPI)' : 'Pay Cash at Counter',
           nowIso,
           isOnline ? nowIso : null,
         ]
@@ -275,7 +275,7 @@ app.get(
     const id = Number(req.params.id);
     const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
     const student = stuRows[0];
-    if (!student) return res.status(404).json({ ok: false, message: 'Student nahi mila.' });
+    if (!student) return res.status(404).json({ ok: false, message: 'Student not found.' });
 
     const today = getTodayStr();
     const monthPrefix = today.slice(0, 7);
@@ -320,13 +320,13 @@ app.post(
     const { qr_code, seat_used } = req.body || {};
     const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
     const student = stuRows[0];
-    if (!student) return res.status(404).json({ ok: false, message: 'Student nahi mila.' });
+    if (!student) return res.status(404).json({ ok: false, message: 'Student not found.' });
 
     const settings = await getSettingsMap();
     if (qr_code && qr_code.trim() !== settings.daily_qr_code) {
       return res.status(400).json({
         ok: false,
-        message: `Galat QR code. Library desk wala code (${settings.daily_qr_code}) scan karein.`,
+        message: `Invalid QR code. Please scan the desk code (${settings.daily_qr_code}).`,
       });
     }
 
@@ -341,7 +341,7 @@ app.post(
         ok: true,
         already_checked_in: true,
         attendance: existingRows[0],
-        message: `Aaj ki attendance (${existingRows[0].check_in_time}) pehle se mark hai.`,
+        message: `Attendance already marked today at ${existingRows[0].check_in_time}.`,
       });
     }
 
@@ -356,7 +356,7 @@ app.post(
       ok: true,
       already_checked_in: false,
       attendance: inserted[0],
-      message: `Attendance mark ho gayi (${timeNow}). Padhai shuru karein!`,
+      message: `Attendance marked (${timeNow}). Happy studying!`,
     });
   })
 );
@@ -374,7 +374,7 @@ app.post(
 
     const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
     const student = stuRows[0];
-    if (!student) return res.status(404).json({ ok: false, message: 'Student nahi mila.' });
+    if (!student) return res.status(404).json({ ok: false, message: 'Student not found.' });
 
     const settings = await getSettingsMap();
     const months = plan_type === 'quarterly' ? 3 : 1;
@@ -442,7 +442,7 @@ app.post(
           formatPlanLabel(plan_type),
           effectiveShift,
           months,
-          isOnline ? 'Plan Renewal (UPI)' : 'Renewal - Counter par cash dunga',
+          isOnline ? 'Plan Renewal (UPI)' : 'Renewal - Pay Cash at Counter',
           nowIso,
           isOnline ? nowIso : null,
         ]
@@ -466,7 +466,7 @@ app.patch(
     const { whatsapp_reminder, exam_goal } = req.body || {};
     const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
     const student = stuRows[0];
-    if (!student) return res.status(404).json({ ok: false, message: 'Student nahi mila.' });
+    if (!student) return res.status(404).json({ ok: false, message: 'Student not found.' });
 
     const nextReminder =
       whatsapp_reminder !== undefined ? (whatsapp_reminder ? 1 : 0) : student.whatsapp_reminder;
@@ -610,18 +610,18 @@ app.post(
     } = req.body || {};
 
     if (!name || !name.trim()) {
-      return res.status(400).json({ ok: false, message: 'Student ka naam zaroori hai.' });
+      return res.status(400).json({ ok: false, message: 'Student name is required.' });
     }
     const cleanPhone = String(phone || '').replace(/\D/g, '').slice(-10);
     if (cleanPhone.length < 10) {
-      return res.status(400).json({ ok: false, message: '10-digit mobile number daalein.' });
+      return res.status(400).json({ ok: false, message: 'Please enter a valid 10-digit mobile number.' });
     }
 
     const { rows: existing } = await pool.query('SELECT id FROM students WHERE phone = $1', [
       cleanPhone,
     ]);
     if (existing.length > 0) {
-      return res.status(409).json({ ok: false, message: 'Ye mobile number pehle se registered hai.' });
+      return res.status(409).json({ ok: false, message: 'This mobile number is already registered.' });
     }
 
     const today = getTodayStr();
@@ -703,7 +703,7 @@ app.patch(
     const id = Number(req.params.id);
     const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
     const student = stuRows[0];
-    if (!student) return res.status(404).json({ ok: false, message: 'Student nahi mila.' });
+    if (!student) return res.status(404).json({ ok: false, message: 'Student not found.' });
 
     const { name, phone, exam_goal, plan_type, shift, seat_no, locker_no, valid_till, status } =
       req.body || {};
@@ -789,7 +789,7 @@ app.post(
     const id = Number(req.params.id);
     const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
     const student = stuRows[0];
-    if (!student) return res.status(404).json({ ok: false, message: 'Student nahi mila.' });
+    if (!student) return res.status(404).json({ ok: false, message: 'Student not found.' });
 
     const today = getTodayStr();
     const { rows: existing } = await pool.query(
@@ -889,10 +889,10 @@ app.post(
     const id = Number(student_id);
     const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
     const student = stuRows[0];
-    if (!student) return res.status(404).json({ ok: false, message: 'Student chunein.' });
+    if (!student) return res.status(404).json({ ok: false, message: 'Please select a student.' });
 
     const amt = Number(amount || 0);
-    if (amt <= 0) return res.status(400).json({ ok: false, message: 'Valid amount daalein.' });
+    if (amt <= 0) return res.status(400).json({ ok: false, message: 'Please enter a valid amount.' });
 
     const nowIso = new Date().toISOString();
     const client = await pool.connect();
@@ -966,7 +966,7 @@ app.post(
     const paymentId = Number(req.params.id);
     const { rows: payRows } = await pool.query('SELECT * FROM payments WHERE id = $1', [paymentId]);
     const payment = payRows[0];
-    if (!payment) return res.status(404).json({ ok: false, message: 'Payment record nahi mila.' });
+    if (!payment) return res.status(404).json({ ok: false, message: 'Payment record not found.' });
 
     const nowIso = new Date().toISOString();
     const client = await pool.connect();
@@ -1027,7 +1027,7 @@ app.post(
       lockerNo,
     ]);
     const locker = lockerRows[0];
-    if (!locker) return res.status(404).json({ ok: false, message: 'Locker nahi mila.' });
+    if (!locker) return res.status(404).json({ ok: false, message: 'Locker not found.' });
 
     const client = await pool.connect();
     try {
@@ -1051,7 +1051,7 @@ app.post(
       const student = stuRows[0];
       if (!student) {
         await client.query('ROLLBACK');
-        return res.status(404).json({ ok: false, message: 'Student nahi mila.' });
+        return res.status(404).json({ ok: false, message: 'Student not found.' });
       }
 
       if (student.locker_no && student.locker_no !== lockerNo) {
@@ -1115,7 +1115,7 @@ if (fs.existsSync(distDir)) {
 
 app.use((err, _req, res, _next) => {
   console.error('API Error:', err);
-  res.status(500).json({ ok: false, message: 'Server database error. Dobara try karein.' });
+  res.status(500).json({ ok: false, message: 'Server database error. Please try again.' });
 });
 
 await runMigrationAndSeed();
