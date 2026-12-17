@@ -102,7 +102,7 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
   )}&pn=${encodeURIComponent('The Urban Library Dhanbad')}&am=${prices.total}&cu=INR`;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 space-y-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>

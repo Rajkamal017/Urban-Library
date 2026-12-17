@@ -62,7 +62,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
 
   if (loading || !data) {
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 text-sm text-[#B0A99F]">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-12 text-sm text-[#B0A99F]">
         Loading student portal...
       </div>
     );
@@ -142,7 +142,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 space-y-8">
       {/* Banners */}
       {joinNotice && (
         <div className="p-4 rounded-xl bg-[#201B14] border border-[#E5A038]/50 flex items-center justify-between gap-3">

@@ -189,8 +189,8 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-[#2A2521] bg-[#121110]/85 py-5 px-4 sm:px-6 text-xs text-[#7D766D]">
-        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+      <footer className="border-t border-[#2A2521] bg-[#121110]/85 py-5 px-4 sm:px-6 lg:px-10 text-xs text-[#7D766D]">
+        <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>
             {overview.settings?.library_name || 'The Urban Library · Dhanbad'} ·{' '}
             {overview.settings?.address}

@@ -103,7 +103,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
 
   if (loading || !dash) {
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 text-sm text-[#B0A99F]">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-12 text-sm text-[#B0A99F]">
         Loading owner dashboard...
       </div>
     );
@@ -296,7 +296,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
     'w-full px-3.5 py-2 rounded-lg border border-[#322C27] bg-[#111513] text-[#F4F2EE] placeholder:text-[#5F6C63] text-sm focus:outline-none focus:border-[#E5A038]';
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 space-y-8">
       {toast && (
         <div className="p-3.5 rounded-xl bg-[#201B14] border border-[#E5A038]/50 flex items-center justify-between gap-3">
           <span className="text-sm text-[#F0B04A] font-medium">{toast}</span>
@@ -742,7 +742,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-3">
             {seatsData.seats.map((seat) => {
               const hasM = Boolean(seat.morning_holder);
               const hasE = Boolean(seat.evening_holder);
@@ -894,7 +894,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
             </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
             {lockers.map((l) => {
               const occupied = l.status === 'occupied';
               return (

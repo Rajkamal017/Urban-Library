@@ -46,7 +46,7 @@ export default function Navbar({
 
   return (
     <header className="sticky top-0 z-30 bg-[#121110]/95 backdrop-blur border-b border-[#2A2521]">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between">
         <button
           type="button"
           onClick={() =>
