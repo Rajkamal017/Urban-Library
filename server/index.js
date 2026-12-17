@@ -356,9 +356,9 @@ app.get(
     const today = getTodayStr();
     const monthPrefix = today.slice(0, 7);
 
-    const [monthCountRes, recentAttRes, todayAttRes, paymentsRes, settings] = await Promise.all([
+    const [monthStatsRes, recentAttRes, todayAttRes, paymentsRes, settings] = await Promise.all([
       pool.query(
-        'SELECT COUNT(*)::int AS c FROM attendance WHERE student_id = $1 AND date LIKE $2',
+        'SELECT COUNT(*)::int AS c, COALESCE(SUM(duration_minutes), 0)::int AS total_mins FROM attendance WHERE student_id = $1 AND date LIKE $2',
         [id, `${monthPrefix}%`]
       ),
       pool.query(
@@ -373,13 +373,26 @@ app.get(
     const occupancy = await computeOccupancy(settings);
     const daysLeft = daysBetween(today, student.valid_till);
     const recentAttendance = recentAttRes.rows;
+    const todayRec = todayAttRes.rows[0] || null;
+    const currentlyCheckedIn = Boolean(todayRec && !todayRec.check_out_at);
+
+    let liveOngoingMinutes = 0;
+    if (currentlyCheckedIn && todayRec.check_in_at) {
+      const startMs = Date.parse(todayRec.check_in_at);
+      if (!Number.isNaN(startMs)) {
+        liveOngoingMinutes = Math.max(0, Math.round((Date.now() - startMs) / 60000));
+      }
+    }
 
     res.json({
       student: { ...sanitizeStudent(student), days_left: daysLeft },
       attendance: {
-        present_days: monthCountRes.rows[0].c,
+        present_days: monthStatsRes.rows[0].c,
+        total_minutes_this_month: (monthStatsRes.rows[0].total_mins || 0) + liveOngoingMinutes,
         last_check_in: recentAttendance[0] || null,
-        checked_in_today: todayAttRes.rows.length > 0,
+        today_record: todayRec,
+        checked_in_today: Boolean(todayRec),
+        currently_checked_in: currentlyCheckedIn,
         history: recentAttendance,
       },
       payments: paymentsRes.rows,
@@ -420,27 +433,84 @@ app.post(
       [id, today]
     );
 
+    const timeNow = formatTimeNow();
+    const nowIso = new Date().toISOString();
+    const seatNum = seat_used ? Number(seat_used) : student.seat_no;
+
     if (existingRows[0]) {
+      const existing = existingRows[0];
+      if (!existing.check_out_at) {
+        return res.json({
+          ok: true,
+          already_checked_in: true,
+          attendance: existing,
+          message: `You are already checked in since ${existing.check_in_time}.`,
+        });
+      }
+      // Resume another study session on the same day while keeping accumulated duration
+      const { rows: resumed } = await pool.query(
+        `UPDATE attendance
+         SET check_in_at = $1, check_out_at = NULL, check_out_time = NULL, seat_used = COALESCE($2, seat_used)
+         WHERE id = $3 RETURNING *`,
+        [nowIso, seatNum, existing.id]
+      );
       return res.json({
         ok: true,
-        already_checked_in: true,
-        attendance: existingRows[0],
-        message: `Attendance already marked today at ${existingRows[0].check_in_time}.`,
+        already_checked_in: false,
+        attendance: resumed[0],
+        message: `Welcome back! Session resumed at ${timeNow}.`,
       });
     }
 
-    const timeNow = formatTimeNow();
-    const seatNum = seat_used ? Number(seat_used) : student.seat_no;
     const { rows: inserted } = await pool.query(
-      'INSERT INTO attendance (student_id, date, check_in_time, seat_used, method) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-      [id, today, timeNow, seatNum, 'QR']
+      'INSERT INTO attendance (student_id, date, check_in_time, check_in_at, seat_used, method) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
+      [id, today, timeNow, nowIso, seatNum, 'QR']
     );
 
     res.json({
       ok: true,
       already_checked_in: false,
       attendance: inserted[0],
-      message: `Attendance marked (${timeNow}). Happy studying!`,
+      message: `Checked in at ${timeNow}. Happy studying!`,
+    });
+  })
+);
+
+app.post(
+  '/api/student/:id/checkout',
+  requireSelfOrOwner,
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const today = getTodayStr();
+    const { rows } = await pool.query(
+      'SELECT * FROM attendance WHERE student_id = $1 AND date = $2',
+      [id, today]
+    );
+    const row = rows[0];
+    if (!row || row.check_out_at) {
+      return res.status(400).json({ ok: false, message: 'No active check-in session found today.' });
+    }
+
+    const nowIso = new Date().toISOString();
+    const outTime = formatTimeNow();
+    const startMs = row.check_in_at ? Date.parse(row.check_in_at) : Date.now();
+    const sessionMins = Number.isNaN(startMs)
+      ? 1
+      : Math.max(1, Math.round((Date.now() - startMs) / 60000));
+    const totalToday = (row.duration_minutes || 0) + sessionMins;
+
+    const { rows: updated } = await pool.query(
+      `UPDATE attendance
+       SET check_out_time = $1, check_out_at = $2, duration_minutes = $3
+       WHERE id = $4 RETURNING *`,
+      [outTime, nowIso, totalToday, row.id]
+    );
+
+    res.json({
+      ok: true,
+      attendance: updated[0],
+      session_minutes: sessionMins,
+      message: `Checked out at ${outTime}. Studied ${sessionMins} min in this session.`,
     });
   })
 );
@@ -593,6 +663,7 @@ app.get(
 
     const [
       todayPresentRes,
+      currentlyInsideRes,
       onlineRes,
       cashRes,
       pendingPaymentsRes,
@@ -600,6 +671,10 @@ app.get(
       recentCheckinsRes,
     ] = await Promise.all([
       pool.query('SELECT COUNT(*)::int AS c FROM attendance WHERE date = $1', [today]),
+      pool.query(
+        'SELECT COUNT(*)::int AS c FROM attendance WHERE date = $1 AND check_out_at IS NULL',
+        [today]
+      ),
       pool.query(
         "SELECT COALESCE(SUM(amount), 0)::int AS total FROM payments WHERE mode = 'Online' AND status = 'paid' AND COALESCE(paid_at, created_at) LIKE $1",
         [`${monthPrefix}%`]
@@ -621,7 +696,7 @@ app.get(
          FROM attendance a
          JOIN students s ON a.student_id = s.id
          WHERE a.date = $1
-         ORDER BY a.id DESC LIMIT 8`,
+         ORDER BY a.id DESC LIMIT 12`,
         [today]
       ),
     ]);
@@ -651,6 +726,7 @@ app.get(
       metrics: {
         ...occupancy,
         today_present: todayPresentRes.rows[0].c,
+        currently_inside_count: currentlyInsideRes.rows[0].c,
         online_this_month: onlineRes.rows[0].total,
         cash_this_month: cashRes.rows[0].total,
         fees_pending_count: feesPendingStudentsCount,
@@ -672,26 +748,41 @@ app.get(
     const [studentsRes, attCountsRes, todayAttRes, pendingSumsRes] = await Promise.all([
       pool.query('SELECT * FROM students ORDER BY id DESC'),
       pool.query(
-        'SELECT student_id, COUNT(*)::int AS c FROM attendance WHERE date LIKE $1 GROUP BY student_id',
+        'SELECT student_id, COUNT(*)::int AS c, COALESCE(SUM(duration_minutes), 0)::int AS mins FROM attendance WHERE date LIKE $1 GROUP BY student_id',
         [`${monthPrefix}%`]
       ),
-      pool.query('SELECT student_id, check_in_time FROM attendance WHERE date = $1', [today]),
+      pool.query(
+        'SELECT student_id, check_in_time, check_in_at, check_out_time, check_out_at FROM attendance WHERE date = $1',
+        [today]
+      ),
       pool.query(
         "SELECT student_id, COALESCE(SUM(amount), 0)::int AS amt FROM payments WHERE status IN ('pending', 'pending_verification') GROUP BY student_id"
       ),
     ]);
 
-    const attMap = Object.fromEntries(attCountsRes.rows.map((r) => [r.student_id, r.c]));
-    const todayMap = Object.fromEntries(todayAttRes.rows.map((r) => [r.student_id, r.check_in_time]));
+    const attMap = Object.fromEntries(attCountsRes.rows.map((r) => [r.student_id, r]));
+    const todayMap = Object.fromEntries(todayAttRes.rows.map((r) => [r.student_id, r]));
     const pendingMap = Object.fromEntries(pendingSumsRes.rows.map((r) => [r.student_id, r.amt]));
 
-    const enriched = studentsRes.rows.map((s) => ({
-      ...sanitizeStudent(s),
-      days_left: daysBetween(today, s.valid_till),
-      present_this_month: attMap[s.id] || 0,
-      checked_in_today: todayMap[s.id] || null,
-      pending_amount: pendingMap[s.id] || 0,
-    }));
+    const enriched = studentsRes.rows.map((s) => {
+      const todayRow = todayMap[s.id];
+      const currentlyInside = Boolean(todayRow && !todayRow.check_out_at);
+      let extraMins = 0;
+      if (currentlyInside && todayRow.check_in_at) {
+        const ms = Date.parse(todayRow.check_in_at);
+        if (!Number.isNaN(ms)) extraMins = Math.max(0, Math.round((Date.now() - ms) / 60000));
+      }
+      return {
+        ...sanitizeStudent(s),
+        days_left: daysBetween(today, s.valid_till),
+        present_this_month: attMap[s.id]?.c || 0,
+        study_minutes_this_month: (attMap[s.id]?.mins || 0) + extraMins,
+        checked_in_today: todayRow?.check_in_time || null,
+        checked_out_today: todayRow?.check_out_time || null,
+        currently_inside: currentlyInside,
+        pending_amount: pendingMap[s.id] || 0,
+      };
+    });
 
     res.json({ students: enriched });
   })
@@ -906,12 +997,45 @@ app.post(
     }
 
     const timeNow = formatTimeNow();
+    const nowIso = new Date().toISOString();
     const { rows: inserted } = await pool.query(
-      'INSERT INTO attendance (student_id, date, check_in_time, seat_used, method) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-      [id, today, timeNow, student.seat_no, 'Owner']
+      'INSERT INTO attendance (student_id, date, check_in_time, check_in_at, seat_used, method) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
+      [id, today, timeNow, nowIso, student.seat_no, 'Owner']
     );
 
     res.json({ ok: true, attendance: inserted[0] });
+  })
+);
+
+app.post(
+  '/api/owner/students/:id/checkout',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const today = getTodayStr();
+    const { rows } = await pool.query(
+      'SELECT * FROM attendance WHERE student_id = $1 AND date = $2',
+      [id, today]
+    );
+    const row = rows[0];
+    if (!row || row.check_out_at) {
+      return res.status(400).json({ ok: false, message: 'Student is not currently checked in.' });
+    }
+
+    const nowIso = new Date().toISOString();
+    const outTime = formatTimeNow();
+    const startMs = row.check_in_at ? Date.parse(row.check_in_at) : Date.now();
+    const sessionMins = Number.isNaN(startMs)
+      ? 1
+      : Math.max(1, Math.round((Date.now() - startMs) / 60000));
+    const totalToday = (row.duration_minutes || 0) + sessionMins;
+
+    const { rows: updated } = await pool.query(
+      `UPDATE attendance
+       SET check_out_time = $1, check_out_at = $2, duration_minutes = $3
+       WHERE id = $4 RETURNING *`,
+      [outTime, nowIso, totalToday, row.id]
+    );
+    res.json({ ok: true, attendance: updated[0] });
   })
 );
 
@@ -930,9 +1054,10 @@ app.get(
         "SELECT id, name, phone, shift, seat_no, status, valid_till FROM students WHERE status = 'active' AND valid_till >= $1",
         [today]
       ),
-      pool.query('SELECT student_id, seat_used, check_in_time FROM attendance WHERE date = $1', [
-        today,
-      ]),
+      pool.query(
+        'SELECT student_id, seat_used, check_in_time, check_out_at FROM attendance WHERE date = $1',
+        [today]
+      ),
     ]);
 
     const students = studentsRes.rows;
@@ -950,6 +1075,7 @@ app.get(
 
       seats.push({
         seat_no: num,
+        label: `A-${num}`,
         morning_holder: morningHolder
           ? { id: morningHolder.id, name: morningHolder.name, shift: morningHolder.shift }
           : null,
@@ -961,6 +1087,7 @@ app.get(
               id: presentHolder.id,
               name: presentHolder.name,
               check_in_time: attByStudent[presentHolder.id].check_in_time,
+              currently_inside: !attByStudent[presentHolder.id].check_out_at,
             }
           : null,
       });
@@ -968,6 +1095,70 @@ app.get(
 
     const occupancy = await computeOccupancy(settings);
     res.json({ seats, occupancy, settings });
+  })
+);
+
+app.post(
+  '/api/owner/seats/:seatNo/assign',
+  asyncHandler(async (req, res) => {
+    const seatNo = Number(req.params.seatNo);
+    const { morning_student_id, evening_student_id } = req.body || {};
+    if (!Number.isInteger(seatNo) || seatNo < 1) {
+      return res.status(400).json({ ok: false, message: 'Invalid booth number.' });
+    }
+
+    const mId = morning_student_id ? Number(morning_student_id) : null;
+    const eId = evening_student_id ? Number(evening_student_id) : null;
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // Clear existing assignments on this seat first
+      await client.query('UPDATE students SET seat_no = NULL WHERE seat_no = $1', [seatNo]);
+
+      if (mId) {
+        await client.query('UPDATE students SET seat_no = $1 WHERE id = $2', [seatNo, mId]);
+      }
+      if (eId && eId !== mId) {
+        const { rows: mRows } = mId
+          ? await client.query('SELECT shift FROM students WHERE id = $1', [mId])
+          : { rows: [] };
+        if (mRows[0]?.shift === 'Full Day') {
+          await client.query('ROLLBACK');
+          return res.status(400).json({
+            ok: false,
+            message: 'Morning slot has a Full Day student who occupies both shifts.',
+          });
+        }
+        await client.query('UPDATE students SET seat_no = $1 WHERE id = $2', [seatNo, eId]);
+      }
+
+      await client.query('COMMIT');
+      res.json({ ok: true });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+app.get(
+  '/api/owner/export/attendance',
+  asyncHandler(async (req, res) => {
+    const month = String(req.query.month || getTodayStr().slice(0, 7));
+    const { rows } = await pool.query(
+      `SELECT a.date, a.check_in_time, a.check_out_time, a.duration_minutes, a.seat_used, a.method,
+              s.name AS student_name, s.phone, s.shift
+       FROM attendance a
+       JOIN students s ON a.student_id = s.id
+       WHERE a.date LIKE $1
+       ORDER BY a.date DESC, a.id DESC`,
+      [`${month}%`]
+    );
+    res.json({ month, records: rows });
   })
 );
 

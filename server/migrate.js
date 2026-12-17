@@ -100,10 +100,19 @@ export async function ensureSchema() {
         student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
         date TEXT NOT NULL,
         check_in_time TEXT NOT NULL,
+        check_in_at TEXT,
+        check_out_time TEXT,
+        check_out_at TEXT,
+        duration_minutes INTEGER NOT NULL DEFAULT 0,
         seat_used INTEGER,
         method TEXT NOT NULL DEFAULT 'QR',
         UNIQUE(student_id, date)
       );
+
+      ALTER TABLE attendance ADD COLUMN IF NOT EXISTS check_in_at TEXT;
+      ALTER TABLE attendance ADD COLUMN IF NOT EXISTS check_out_time TEXT;
+      ALTER TABLE attendance ADD COLUMN IF NOT EXISTS check_out_at TEXT;
+      ALTER TABLE attendance ADD COLUMN IF NOT EXISTS duration_minutes INTEGER NOT NULL DEFAULT 0;
 
       CREATE INDEX IF NOT EXISTS idx_students_status_valid ON students (status, valid_till);
       CREATE INDEX IF NOT EXISTS idx_payments_student_id ON payments (student_id);

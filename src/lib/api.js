@@ -46,3 +46,42 @@ export function planLabel(planType) {
   if (planType === 'quarterly') return '3 Months Saver';
   return 'Monthly · Shift Wise';
 }
+
+export function formatCabin(seatNo) {
+  if (!seatNo) return 'Open Seat';
+  return `A-${seatNo}`;
+}
+
+export function formatDuration(totalMinutes) {
+  const mins = Math.max(0, Math.round(Number(totalMinutes || 0)));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
+}
+
+export function downloadCsv(filename, headers, rows) {
+  const escapeCell = (val) => {
+    const str = String(val ?? '');
+    if (/[",\n\r]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+  const lines = [
+    headers.map(escapeCell).join(','),
+    ...rows.map((r) => r.map(escapeCell).join(',')),
+  ];
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], {
+    type: 'text/csv;charset=utf-8;',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}

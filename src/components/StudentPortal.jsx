@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import { Html5Qrcode } from 'html5-qrcode';
 import {
   QrCode,
   RefreshCw,
@@ -11,25 +12,36 @@ import {
   Receipt,
   CalendarDays,
   AlertCircle,
+  LogOut,
+  Camera,
+  BadgeCheck,
 } from 'lucide-react';
 import {
   apiRequest,
   formatRupee,
   formatDateIndian,
   buildWhatsAppLink,
+  formatCabin,
+  formatDuration,
 } from '../lib/api';
+import DigitalIdCardModal from './DigitalIdCardModal';
 
 export default function StudentPortal({ studentId, activeTab, joinNotice, onDismissNotice }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
 
-  // QR Check-in modal
+  // QR Check-in modal + Camera scanner
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [qrInput, setQrInput] = useState('');
   const [seatInput, setSeatInput] = useState('');
   const [qrError, setQrError] = useState('');
   const [qrBusy, setQrBusy] = useState(false);
+  const [cameraActive, setCameraActive] = useState(false);
+  const scannerRef = useRef(null);
+
+  // Digital ID Card modal
+  const [idCardOpen, setIdCardOpen] = useState(false);
 
   // Renew modal
   const [renewOpen, setRenewOpen] = useState(false);
@@ -76,22 +88,87 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
   const isExpiringSoon = student.days_left >= 0 && student.days_left <= 5;
   const isExpired = student.days_left < 0;
 
-  const handleCheckIn = async (overrideCode) => {
-    setQrBusy(true);
+  const stopCamera = useCallback(async () => {
+    if (scannerRef.current) {
+      try {
+        await scannerRef.current.stop();
+        scannerRef.current.clear();
+      } catch {
+        // ignore if already stopped
+      }
+      scannerRef.current = null;
+    }
+    setCameraActive(false);
+  }, []);
+
+  useEffect(() => {
+    if (!qrModalOpen) {
+      stopCamera();
+    }
+    return () => {
+      stopCamera();
+    };
+  }, [qrModalOpen, stopCamera]);
+
+  const handleCheckIn = useCallback(
+    async (overrideCode) => {
+      setQrBusy(true);
+      setQrError('');
+      try {
+        await stopCamera();
+        const res = await apiRequest(`/student/${studentId}/checkin`, {
+          method: 'POST',
+          body: JSON.stringify({
+            qr_code: overrideCode ?? qrInput,
+            seat_used: seatInput ? Number(seatInput) : data?.student?.seat_no,
+          }),
+        });
+        setToast(res.message);
+        setQrModalOpen(false);
+        await loadStudentData();
+      } catch (err) {
+        setQrError(err.message);
+      } finally {
+        setQrBusy(false);
+      }
+    },
+    [studentId, qrInput, seatInput, data, loadStudentData, stopCamera]
+  );
+
+  const startCameraScanner = async () => {
     setQrError('');
+    setCameraActive(true);
+    // Allow React to mount #qr-camera-region
+    setTimeout(async () => {
+      try {
+        const scanner = new Html5Qrcode('qr-camera-region');
+        scannerRef.current = scanner;
+        await scanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 210, height: 210 } },
+          (decodedText) => {
+            handleCheckIn(decodedText);
+          },
+          () => {}
+        );
+      } catch (err) {
+        setCameraActive(false);
+        scannerRef.current = null;
+        setQrError(
+          err?.message || 'Camera access unavailable. Use the quick tap or manual code below.'
+        );
+      }
+    }, 80);
+  };
+
+  const handleCheckOut = async () => {
+    setQrBusy(true);
     try {
-      const res = await apiRequest(`/student/${student.id}/checkin`, {
-        method: 'POST',
-        body: JSON.stringify({
-          qr_code: overrideCode ?? qrInput,
-          seat_used: seatInput ? Number(seatInput) : student.seat_no,
-        }),
-      });
+      const res = await apiRequest(`/student/${studentId}/checkout`, { method: 'POST' });
       setToast(res.message);
-      setQrModalOpen(false);
       await loadStudentData();
     } catch (err) {
-      setQrError(err.message);
+      setToast(err.message);
     } finally {
       setQrBusy(false);
     }
@@ -216,14 +293,18 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
               </h1>
               <p className="text-[14px] text-[#B0A99F] mt-1">
                 {student.exam_goal} · Mobile: {student.phone}
-                {student.seat_no ? ` · Fixed Seat #${student.seat_no}` : ' · Free Seating'}
+                {student.seat_no ? ` · Fixed Cabin ${formatCabin(student.seat_no)}` : ' · Open Seating'}
               </p>
             </div>
-            {attendance.checked_in_today && (
+            {attendance.currently_checked_in ? (
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold bg-[#201B14] text-[#F0B04A] border border-[#E5A038] px-3 py-1.5 rounded-full self-start">
-                <CheckCircle2 size={14} /> Present Today ({attendance.last_check_in?.check_in_time})
+                <CheckCircle2 size={14} /> Studying Inside (since {attendance.today_record?.check_in_time})
               </span>
-            )}
+            ) : attendance.checked_in_today ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold bg-[#162231] text-[#7CC0FF] border border-[#2C629E]/60 px-3 py-1.5 rounded-full self-start">
+                <CheckCircle2 size={14} /> Checked Out Today ({formatDuration(attendance.today_record?.duration_minutes)})
+              </span>
+            ) : null}
           </div>
 
           {/* Aapki membership */}
@@ -279,19 +360,38 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
 
             {/* Action Buttons */}
             <div className="flex flex-wrap items-center gap-3 pt-1">
+              {attendance.currently_checked_in ? (
+                <button
+                  type="button"
+                  disabled={qrBusy}
+                  onClick={handleCheckOut}
+                  className="btn-primary px-5 py-2.5 text-[14px] inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  <LogOut size={16} />
+                  {qrBusy ? 'Checking out...' : 'Check Out Now'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQrError('');
+                    setQrInput('');
+                    setQrModalOpen(true);
+                  }}
+                  className="btn-primary px-5 py-2.5 text-[14px] inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <QrCode size={16} />
+                  {attendance.checked_in_today ? 'Check In Again (QR)' : 'Attendance: Scan QR'}
+                </button>
+              )}
+
               <button
                 type="button"
-                onClick={() => {
-                  setQrError('');
-                  setQrInput('');
-                  setQrModalOpen(true);
-                }}
-                className="btn-primary px-5 py-2.5 text-[14px] inline-flex items-center gap-2 cursor-pointer"
+                onClick={() => setIdCardOpen(true)}
+                className="btn-outline px-5 py-2.5 text-[14px] inline-flex items-center gap-2 cursor-pointer"
               >
-                <QrCode size={16} />
-                {attendance.checked_in_today
-                  ? 'Marked Present Today ✓'
-                  : 'Attendance: Scan QR'}
+                <BadgeCheck size={16} />
+                Digital ID Card
               </button>
 
               <button
@@ -313,13 +413,21 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
           {/* This Month */}
           <section className="space-y-3.5">
             <h2 className="text-[17px] font-semibold text-[#F4F2EE]">This Month</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="card-surface p-5">
                 <p className="text-[13px] text-[#B0A99F]">Present days</p>
                 <p className="text-[22px] font-bold text-[#F4F2EE] mt-1">
                   {attendance.present_days} days
                 </p>
                 <p className="text-xs text-[#7D766D] mt-1">Total check-ins this month</p>
+              </div>
+
+              <div className="card-surface p-5">
+                <p className="text-[13px] text-[#B0A99F]">Study hours</p>
+                <p className="text-[22px] font-bold text-[#F0B04A] mt-1">
+                  {formatDuration(attendance.total_minutes_this_month)}
+                </p>
+                <p className="text-xs text-[#7D766D] mt-1">Logged this month</p>
               </div>
 
               <div className="card-surface p-5">
@@ -333,7 +441,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                 </p>
                 <p className="text-xs text-[#7D766D] mt-1">
                   {attendance.last_check_in?.seat_used
-                    ? `Seated at #${attendance.last_check_in.seat_used}`
+                    ? `Cabin ${formatCabin(attendance.last_check_in.seat_used)}`
                     : 'Check in by scanning desk QR'}
                 </p>
               </div>
@@ -383,13 +491,21 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                         </span>
                         {row.seat_used && (
                           <span className="text-xs text-[#B0A99F] bg-[#221E1B] px-2 py-0.5 rounded">
-                            Seat #{row.seat_used}
+                            {formatCabin(row.seat_used)}
                           </span>
                         )}
                       </div>
                       <div className="flex items-center gap-2 text-xs text-[#B0A99F]">
                         <Clock size={13} />
-                        <span>{row.check_in_time}</span>
+                        <span>
+                          {row.check_in_time}
+                          {row.check_out_time ? ` – ${row.check_out_time}` : ''}
+                        </span>
+                        {row.duration_minutes > 0 && (
+                          <span className="text-[#F0B04A] font-medium">
+                            ({formatDuration(row.duration_minutes)})
+                          </span>
+                        )}
                         <span className="text-[#7D766D]">({row.method})</span>
                       </div>
                     </div>
@@ -556,23 +672,51 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
             </div>
 
             <div className="bg-[#0D0C0B] rounded-xl p-4 flex flex-col items-center gap-3 border border-[#2A2521]">
-              <div className="bg-white p-3 rounded-xl">
-                <QRCodeSVG value={settings.daily_qr_code || 'URBAN-DHANBAD-2026'} size={135} fgColor="#1D6FD1" />
-              </div>
-              <p className="text-xs text-[#B0A99F]">
-                Library Desk Code:{' '}
-                <span className="font-mono font-semibold text-[#F0B04A]">
-                  {settings.daily_qr_code || 'URBAN-DHANBAD-2026'}
-                </span>
-              </p>
-              <button
-                type="button"
-                disabled={qrBusy}
-                onClick={() => handleCheckIn(settings.daily_qr_code || 'URBAN-DHANBAD-2026')}
-                className="btn-primary w-full py-2.5 text-sm cursor-pointer disabled:opacity-60"
-              >
-                {qrBusy ? 'Marking...' : 'Tap to Scan & Mark Present'}
-              </button>
+              {cameraActive ? (
+                <div className="w-full space-y-2.5">
+                  <div
+                    id="qr-camera-region"
+                    className="w-full rounded-xl overflow-hidden bg-black min-h-[220px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={stopCamera}
+                    className="btn-outline w-full py-2 text-xs cursor-pointer"
+                  >
+                    Stop Camera
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="bg-white p-3 rounded-xl">
+                    <QRCodeSVG value={settings.daily_qr_code || 'URBAN-DHANBAD-2026'} size={130} fgColor="#1D6FD1" />
+                  </div>
+                  <p className="text-xs text-[#B0A99F]">
+                    Library Desk Code:{' '}
+                    <span className="font-mono font-semibold text-[#F0B04A]">
+                      {settings.daily_qr_code || 'URBAN-DHANBAD-2026'}
+                    </span>
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+                    <button
+                      type="button"
+                      disabled={qrBusy}
+                      onClick={startCameraScanner}
+                      className="btn-primary py-2.5 text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    >
+                      <Camera size={14} /> Scan with Camera
+                    </button>
+                    <button
+                      type="button"
+                      disabled={qrBusy}
+                      onClick={() => handleCheckIn(settings.daily_qr_code || 'URBAN-DHANBAD-2026')}
+                      className="btn-outline py-2.5 text-xs cursor-pointer disabled:opacity-60"
+                    >
+                      {qrBusy ? 'Marking...' : 'Quick Tap Check-in'}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="space-y-3 border-t border-[#2A2521] pt-3">
@@ -853,6 +997,12 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
           </div>
         </div>
       )}
+      <DigitalIdCardModal
+        open={idCardOpen}
+        onClose={() => setIdCardOpen(false)}
+        student={student}
+        settings={settings}
+      />
     </div>
   );
 }

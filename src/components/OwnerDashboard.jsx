@@ -12,6 +12,7 @@ import {
   Lock,
   Armchair,
   Save,
+  Download,
 } from 'lucide-react';
 import {
   apiRequest,
@@ -19,6 +20,9 @@ import {
   formatDateIndian,
   buildWhatsAppLink,
   planLabel,
+  formatCabin,
+  formatDuration,
+  downloadCsv,
 } from '../lib/api';
 
 export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdated }) {
@@ -68,6 +72,9 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
   const [qrPosterOpen, setQrPosterOpen] = useState(false);
   const [selectedLocker, setSelectedLocker] = useState(null);
   const [lockerAssignee, setLockerAssignee] = useState('');
+  const [selectedSeat, setSelectedSeat] = useState(null);
+  const [seatMorningId, setSeatMorningId] = useState('');
+  const [seatEveningId, setSeatEveningId] = useState('');
   const [settingsForm, setSettingsForm] = useState(null);
 
   const loadAll = useCallback(async () => {
@@ -251,6 +258,133 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
     }
   };
 
+  const handleManualCheckout = async (stu) => {
+    try {
+      await apiRequest(`/owner/students/${stu.id}/checkout`, { method: 'POST' });
+      showToast(`${stu.name} checked out.`);
+      await loadAll();
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleSeatAssign = async (e) => {
+    e.preventDefault();
+    try {
+      await apiRequest(`/owner/seats/${selectedSeat.seat_no}/assign`, {
+        method: 'POST',
+        body: JSON.stringify({
+          morning_student_id: seatMorningId ? Number(seatMorningId) : null,
+          evening_student_id: seatEveningId ? Number(seatEveningId) : null,
+        }),
+      });
+      setSelectedSeat(null);
+      showToast(`Cabin ${formatCabin(selectedSeat.seat_no)} updated.`);
+      await loadAll();
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleExportStudentsCsv = () => {
+    const headers = [
+      'ID',
+      'Name',
+      'Phone',
+      'Exam Goal',
+      'Plan',
+      'Shift',
+      'Cabin',
+      'Locker',
+      'Valid Till',
+      'Status',
+      'Present Days (Month)',
+      'Study Hours (Month)',
+    ];
+    const rows = filteredStudents.map((s) => [
+      s.id,
+      s.name,
+      s.phone,
+      s.exam_goal,
+      planLabel(s.plan_type),
+      s.shift,
+      formatCabin(s.seat_no),
+      s.locker_no ? `L-${String(s.locker_no).padStart(2, '0')}` : 'None',
+      s.valid_till,
+      s.status,
+      s.present_this_month,
+      formatDuration(s.study_minutes_this_month),
+    ]);
+    downloadCsv(`urban-library-students-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+    showToast('Students CSV downloaded!');
+  };
+
+  const handleExportPaymentsCsv = () => {
+    const headers = [
+      'Receipt ID',
+      'Date',
+      'Student Name',
+      'Phone',
+      'Plan',
+      'Shift',
+      'Months',
+      'Mode',
+      'UTR Number',
+      'Amount (INR)',
+      'Status',
+      'Note',
+    ];
+    const rows = filteredPayments.map((p) => [
+      p.id,
+      String(p.created_at || '').slice(0, 10),
+      p.student_name,
+      p.phone || '',
+      p.plan_label,
+      p.shift,
+      p.months,
+      p.mode,
+      p.utr_number || '',
+      p.amount,
+      p.status,
+      p.note || '',
+    ]);
+    downloadCsv(`urban-library-payments-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+    showToast('Payments CSV downloaded!');
+  };
+
+  const handleExportAttendanceCsv = async () => {
+    try {
+      const month = new Date().toISOString().slice(0, 7);
+      const res = await apiRequest(`/owner/export/attendance?month=${month}`);
+      const headers = [
+        'Date',
+        'Student Name',
+        'Phone',
+        'Shift',
+        'Cabin',
+        'Check-In',
+        'Check-Out',
+        'Duration',
+        'Method',
+      ];
+      const rows = (res.records || []).map((r) => [
+        r.date,
+        r.student_name,
+        r.phone,
+        r.shift,
+        formatCabin(r.seat_used),
+        r.check_in_time,
+        r.check_out_time || 'Inside',
+        formatDuration(r.duration_minutes),
+        r.method,
+      ]);
+      downloadCsv(`urban-library-attendance-${month}.csv`, headers, rows);
+      showToast(`Attendance CSV (${month}) downloaded!`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
   const handleLockerAssign = async (e) => {
     e.preventDefault();
     try {
@@ -390,8 +524,13 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
 
             <div className="card-surface p-5">
               <p className="text-[13px] text-[#B0A99F]">Present today</p>
-              <p className="text-[22px] font-bold text-[#F4F2EE] mt-1">{metrics.today_present}</p>
-              <p className="text-xs text-[#F0B04A] mt-1 font-medium">QR + Desk check-ins</p>
+              <p className="text-[22px] font-bold text-[#F4F2EE] mt-1">
+                {metrics.today_present}
+                <span className="text-sm font-medium text-[#F0B04A] ml-2">
+                  ({metrics.currently_inside_count || 0} inside now)
+                </span>
+              </p>
+              <p className="text-xs text-[#7D766D] mt-1">QR + Desk check-ins</p>
             </div>
           </div>
 
@@ -594,10 +733,22 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                     key={c.id}
                     className="px-3 py-2 rounded-lg bg-[#111513] border border-[#2A2521] text-xs flex items-center gap-2"
                   >
-                    <span className="h-2 w-2 rounded-full bg-[#F0B04A]" />
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        c.check_out_at ? 'bg-[#7D766D]' : 'bg-emerald-400'
+                      }`}
+                    />
                     <span className="font-semibold text-[#F4F2EE]">{c.name}</span>
-                    <span className="text-[#B0A99F]">{c.check_in_time}</span>
-                    {c.seat_used && <span className="text-[#F0B04A] font-medium">#{c.seat_used}</span>}
+                    <span className="text-[#B0A99F]">
+                      {c.check_in_time}
+                      {c.check_out_time ? ` – ${c.check_out_time}` : ''}
+                    </span>
+                    {c.seat_used && (
+                      <span className="text-[#F0B04A] font-medium">{formatCabin(c.seat_used)}</span>
+                    )}
+                    {c.duration_minutes > 0 && (
+                      <span className="text-[#7CC0FF]">({formatDuration(c.duration_minutes)})</span>
+                    )}
                   </div>
                 ))}
               </div>
@@ -614,13 +765,29 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
               <h1 className="text-2xl font-bold text-[#F4F2EE]">Students ({students.length})</h1>
               <p className="text-sm text-[#B0A99F]">Member directory, attendance, and fee status</p>
             </div>
-            <button
-              type="button"
-              onClick={() => setAddStuOpen(true)}
-              className="btn-primary px-4 py-2 text-sm inline-flex items-center gap-1.5 self-start cursor-pointer"
-            >
-              <UserPlus size={15} /> Add Student
-            </button>
+            <div className="flex flex-wrap items-center gap-2 self-start">
+              <button
+                type="button"
+                onClick={handleExportStudentsCsv}
+                className="btn-outline px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download size={14} /> Students CSV
+              </button>
+              <button
+                type="button"
+                onClick={handleExportAttendanceCsv}
+                className="btn-outline px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download size={14} /> Attendance CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddStuOpen(true)}
+                className="btn-primary px-4 py-2 text-sm inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <UserPlus size={15} /> Add Student
+              </button>
+            </div>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3">
@@ -687,9 +854,9 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                       <p className="text-xs text-[#7D766D]">{planLabel(s.plan_type)}</p>
                     </td>
                     <td className="px-4 py-3.5 text-xs">
-                      <p>{s.seat_no ? `Seat #${s.seat_no}` : 'Free Seat'}</p>
+                      <p className="font-medium text-[#F4F2EE]">{formatCabin(s.seat_no)}</p>
                       <p className="text-[#7D766D]">
-                        {s.locker_no ? `Locker #${s.locker_no}` : 'No Locker'}
+                        {s.locker_no ? `L-${String(s.locker_no).padStart(2, '0')}` : 'No Locker'}
                       </p>
                     </td>
                     <td className="px-4 py-3.5">
@@ -719,10 +886,25 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                       )}
                     </td>
                     <td className="px-4 py-3.5 text-xs">
-                      <p className="font-medium">{s.present_this_month} days</p>
-                      {s.checked_in_today ? (
-                        <span className="text-[#F0B04A] font-medium">
-                          Today {s.checked_in_today}
+                      <p className="font-medium">
+                        {s.present_this_month}d · {formatDuration(s.study_minutes_this_month)}
+                      </p>
+                      {s.currently_inside ? (
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <span className="text-emerald-400 font-medium">
+                            Inside ({s.checked_in_today})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleManualCheckout(s)}
+                            className="text-[#7CC0FF] underline cursor-pointer"
+                          >
+                            Check Out
+                          </button>
+                        </div>
+                      ) : s.checked_in_today ? (
+                        <span className="text-[#7D766D]">
+                          {s.checked_in_today} – {s.checked_out_today}
                         </span>
                       ) : (
                         <button
@@ -775,10 +957,10 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
         <section className="space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 className="text-2xl font-bold text-[#F4F2EE]">Seats Map</h1>
+              <h1 className="text-2xl font-bold text-[#F4F2EE]">Cabin Seats Map</h1>
               <p className="text-sm text-[#B0A99F]">
                 Morning: {seatsData.occupancy.morning_occupied}/{seatsData.occupancy.total_morning_seats} ·
-                Evening: {seatsData.occupancy.evening_occupied}/{seatsData.occupancy.total_evening_seats}
+                Evening: {seatsData.occupancy.evening_occupied}/{seatsData.occupancy.total_evening_seats} · Click any cabin (A-1..A-{seatsData.seats.length}) to assign
               </p>
             </div>
             <div className="flex gap-1.5">
@@ -817,22 +999,33 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
               if (seatShiftView === 'all' && (hasM || hasE)) highlighted = true;
 
               return (
-                <div
+                <button
                   key={seat.seat_no}
-                  className={`p-3.5 rounded-xl border transition-all ${
+                  type="button"
+                  onClick={() => {
+                    setSelectedSeat(seat);
+                    setSeatMorningId(seat.morning_holder?.id ? String(seat.morning_holder.id) : '');
+                    setSeatEveningId(seat.evening_holder?.id ? String(seat.evening_holder.id) : '');
+                  }}
+                  className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
                     isPresent && seatShiftView === 'present'
                       ? 'bg-[#1D6FD1] text-white border-[#E5A038]'
                       : highlighted
-                      ? 'bg-[#201B14] border-[#E5A038]/60'
-                      : 'bg-[#171513] border-[#2A2521]'
+                      ? 'bg-[#201B14] border-[#E5A038]/60 hover:border-[#E5A038]'
+                      : 'bg-[#171513] border-[#2A2521] hover:border-[#1D6FD1]'
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold inline-flex items-center gap-1 text-[#F4F2EE]">
-                      <Armchair size={13} /> Seat {String(seat.seat_no).padStart(2, '0')}
+                    <span className="text-xs font-bold inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1D6FD1] text-white">
+                      <Armchair size={12} /> {formatCabin(seat.seat_no)}
                     </span>
                     {isPresent && (
-                      <span className="h-2 w-2 rounded-full bg-emerald-400" title="Present Today" />
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          seat.present_today.currently_inside ? 'bg-emerald-400' : 'bg-[#7D766D]'
+                        }`}
+                        title={seat.present_today.currently_inside ? 'Inside Now' : 'Checked Out'}
+                      />
                     )}
                   </div>
                   <div className="mt-2 space-y-0.5 text-[11px] text-[#B0A99F]">
@@ -845,7 +1038,7 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                       {seat.evening_holder ? seat.evening_holder.name.split(' ')[0] : 'Empty'}
                     </p>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -863,13 +1056,22 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                 {formatRupee(metrics.cash_this_month)} (this month)
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => openCashEntryFor('')}
-              className="btn-primary px-4 py-2 text-sm inline-flex items-center gap-1.5 self-start cursor-pointer"
-            >
-              <IndianRupee size={15} /> Record Cash Payment
-            </button>
+            <div className="flex flex-wrap items-center gap-2 self-start">
+              <button
+                type="button"
+                onClick={handleExportPaymentsCsv}
+                className="btn-outline px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download size={14} /> Export CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => openCashEntryFor('')}
+                className="btn-primary px-4 py-2 text-sm inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <IndianRupee size={15} /> Record Cash Payment
+              </button>
+            </div>
           </div>
 
           <div className="flex gap-2">
@@ -1552,6 +1754,81 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
 
             <button type="submit" className="btn-primary w-full py-2.5 text-sm cursor-pointer">
               Update Locker
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: Assign Cabin Seat */}
+      {selectedSeat && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSeatAssign}
+            className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-sm w-full p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-[#F4F2EE]">
+                Cabin {formatCabin(selectedSeat.seat_no)}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setSelectedSeat(null)}
+                className="p-1 text-[#B0A99F] cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#B0A99F] mb-1">
+                Morning / Full Day Student
+              </label>
+              <select
+                value={seatMorningId}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSeatMorningId(val);
+                  const chosen = students.find((s) => String(s.id) === val);
+                  if (chosen?.shift === 'Full Day') setSeatEveningId('');
+                }}
+                className={inputCls}
+              >
+                <option value="">-- Open / Unassigned --</option>
+                {students
+                  .filter((s) => s.shift === 'Morning' || s.shift === 'Full Day')
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.shift})
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#B0A99F] mb-1">
+                Evening Student
+              </label>
+              <select
+                value={seatEveningId}
+                disabled={
+                  students.find((s) => String(s.id) === seatMorningId)?.shift === 'Full Day'
+                }
+                onChange={(e) => setSeatEveningId(e.target.value)}
+                className={inputCls}
+              >
+                <option value="">-- Open / Unassigned --</option>
+                {students
+                  .filter((s) => s.shift === 'Evening')
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} (Evening)
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <button type="submit" className="btn-primary w-full py-2.5 text-sm cursor-pointer">
+              Save Cabin Assignment
             </button>
           </form>
         </div>
