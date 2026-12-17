@@ -1,0 +1,511 @@
+import React, { useState } from 'react';
+import {
+  Wifi,
+  Wind,
+  Lock,
+  Clock,
+  MapPin,
+  MessageCircle,
+  ArrowRight,
+  CheckCircle2,
+  Phone,
+  ExternalLink,
+  X,
+  Camera,
+  Sparkles,
+} from 'lucide-react';
+import { buildWhatsAppLink } from '../lib/api';
+
+const DEFAULT_MAPS_URL =
+  'https://www.google.com/maps/place/The+Urban+Library+dhanbad/@23.8052564,86.4432654,820m/data=!3m2!1e3!4b1!4m6!3m5!1s0x39f6bd36052a7209:0xf8761ad1b579bf4c!8m2!3d23.8052564!4d86.4432654!16s%2Fg%2F11njr3xfh0?entry=ttu&g_ep=EgoyMDI2MTIxNC4wIKXMDSoASAFQAw%3D%3D';
+
+const HERO_SLIDES = [
+  {
+    src: '/images/desk-focus.webp',
+    title: 'Warm-lit Wooden Study Desk',
+    subtitle: 'Personal lamp, charging socket & zero distraction',
+  },
+  {
+    src: '/images/booths-lockers.webp',
+    title: 'AC Study Hall & Overhead Lockers',
+    subtitle: 'Numbered booths (A-1 to A-23+) with personal key lockers',
+  },
+  {
+    src: '/images/jee-booth.webp',
+    title: 'Dedicated Exam Prep Cabin (A-16)',
+    subtitle: 'JEE, NEET, UPSC, SSC, BPSC aspirants ke liye ideal space',
+  },
+  {
+    src: '/images/laptop-booth.webp',
+    title: 'Online Classes & Laptop Friendly',
+    subtitle: 'High-speed WiFi aur desk power socket har booth mein',
+  },
+];
+
+const GALLERY_ITEMS = [
+  {
+    src: '/images/booths-lockers.webp',
+    tag: 'Study Hall',
+    title: 'Wooden Cabins & Personal Lockers',
+    desc: 'Har seat ke upar alag key-lockable cabinet aur ergonomic cushioned chair.',
+  },
+  {
+    src: '/images/jee-booth.webp',
+    tag: 'Focus Zone',
+    title: 'Individual Partitioned Desk',
+    desc: 'Apni books, planner aur study timetable aaraam se set karein.',
+  },
+  {
+    src: '/images/laptop-booth.webp',
+    tag: 'Online Prep',
+    title: 'Laptop & Lecture Ready',
+    desc: 'Har desk par charging point aur fast WiFi online classes ke liye.',
+  },
+  {
+    src: '/images/hallway.webp',
+    tag: 'Ambience',
+    title: 'Calm LED-Lit Entry Corridor',
+    desc: 'Shaant, saaf aur positive study environment subah 6 se raat 10 tak.',
+  },
+  {
+    src: '/images/reception.webp',
+    tag: 'Help Desk',
+    title: 'Reception & Admission Counter',
+    desc: 'Seedhe counter par aakar visit karein, cash fees aur locker lein.',
+  },
+  {
+    src: '/images/wall-art.webp',
+    tag: 'Interiors',
+    title: 'Warm Aesthetic Study Walls',
+    desc: 'Thakaan kam karne wali warm ambient lighting aur clean decor.',
+  },
+];
+
+function getEmbedMapUrl(mapsUrl) {
+  const match = String(mapsUrl || '').match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (match) {
+    return `https://maps.google.com/maps?q=${match[1]},${match[2]}&z=16&output=embed`;
+  }
+  return 'https://maps.google.com/maps?q=23.8052564,86.4432654&z=16&output=embed';
+}
+
+export default function PublicHome({ settings, occupancy, onJoinClick, activeSection }) {
+  const [heroIdx, setHeroIdx] = useState(0);
+  const [landmarkTab, setLandmarkTab] = useState('banner'); // banner | building
+  const [lightbox, setLightbox] = useState(null);
+
+  const mapsUrl = settings.maps_url || DEFAULT_MAPS_URL;
+  const embedUrl = getEmbedMapUrl(mapsUrl);
+  const whatsappUrl = buildWhatsAppLink(
+    settings.whatsapp || '917352017518',
+    `Namaste! Mujhe ${settings.library_name || 'The Urban Library'} ke baare mein jaankari chahiye (seats aur timing).`
+  );
+
+  React.useEffect(() => {
+    if (activeSection === 'facilities') {
+      document.getElementById('section-facilities')?.scrollIntoView({ behavior: 'smooth' });
+    } else if (activeSection === 'contact') {
+      document.getElementById('section-contact')?.scrollIntoView({ behavior: 'smooth' });
+    } else if (activeSection === 'home') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [activeSection]);
+
+  const currentHero = HERO_SLIDES[heroIdx];
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-12">
+      {/* Hero Section with Real Brand Showcase */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div className="lg:col-span-6 space-y-5">
+          <div className="inline-flex items-center gap-2 text-xs font-medium text-[#F0B04A] bg-[#201B14] border border-[#E5A038]/35 px-3 py-1.5 rounded-full">
+            <Sparkles size={13} />
+            <span>Opp. Police Line Main Gate · Hirapur, Dhanbad</span>
+          </div>
+
+          <div className="space-y-3">
+            <h1 className="text-3xl sm:text-[40px] font-bold tracking-tight text-[#F4F2EE] leading-[1.15]">
+              Shaant jagah, <span className="text-[#F0B04A]">poora focus</span>
+            </h1>
+            <p className="text-[16px] text-[#B0A99F] leading-relaxed">
+              Self-study library. Jo seat khali ho, wahan baithiye — warm wooden cabins, personal
+              key lockers, AC hall aur high-speed WiFi ke saath.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={onJoinClick}
+              className="btn-primary px-6 py-2.5 text-[14px] inline-flex items-center gap-2 cursor-pointer"
+            >
+              Join karein
+              <ArrowRight size={16} />
+            </button>
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-outline px-5 py-2.5 text-[14px] inline-flex items-center gap-2"
+            >
+              <MessageCircle size={16} />
+              WhatsApp par poochein
+            </a>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[#B0A99F]">
+            <span>• Morning & Evening Shifts</span>
+            <span>• {occupancy.available_lockers} Lockers Khali</span>
+            <span>• 7352017518 / 9123270269</span>
+          </div>
+        </div>
+
+        {/* Right: Interactive Real Library Photo Preview */}
+        <div className="lg:col-span-6 space-y-3">
+          <div className="relative rounded-2xl overflow-hidden border border-[#2A2521] bg-[#171513] aspect-[4/3] shadow-2xl">
+            <img
+              src={currentHero.src}
+              alt={currentHero.title}
+              className="w-full h-full object-cover transition-opacity duration-300"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
+            <div className="absolute bottom-0 inset-x-0 p-4 sm:p-5 flex items-end justify-between gap-3">
+              <div>
+                <p className="text-[11px] uppercase tracking-wider font-semibold text-[#F0B04A]">
+                  Real Library View
+                </p>
+                <p className="text-sm sm:text-base font-bold text-white">{currentHero.title}</p>
+                <p className="text-xs text-neutral-300 mt-0.5">{currentHero.subtitle}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightbox(currentHero)}
+                className="text-xs px-3 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white border border-white/20 shrink-0 cursor-pointer"
+              >
+                Zoom
+              </button>
+            </div>
+          </div>
+
+          {/* Thumbnail Switcher */}
+          <div className="grid grid-cols-4 gap-2.5">
+            {HERO_SLIDES.map((slide, idx) => (
+              <button
+                key={slide.src}
+                type="button"
+                onClick={() => setHeroIdx(idx)}
+                className={`rounded-xl overflow-hidden border-2 aspect-[16/10] cursor-pointer transition-all ${
+                  heroIdx === idx
+                    ? 'border-[#E5A038] scale-[1.02]'
+                    : 'border-[#2A2521] opacity-65 hover:opacity-100'
+                }`}
+              >
+                <img src={slide.src} alt={slide.title} className="w-full h-full object-cover" />
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Abhi seats khali */}
+      <section className="space-y-3.5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[18px] font-semibold text-[#F4F2EE]">Abhi seats khali</h2>
+          <span className="text-xs font-medium text-[#7CC0FF] bg-[#162231] border border-[#2C629E]/50 px-2.5 py-1 rounded-full">
+            Live availability
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="card-surface p-5 flex items-center justify-between">
+            <div>
+              <p className="text-[13px] text-[#B0A99F]">Morning shift</p>
+              <p className="text-[22px] font-bold text-[#F4F2EE] mt-1">
+                {occupancy.morning_available} seats
+              </p>
+              <p className="text-xs text-[#7D766D] mt-1">
+                {settings.morning_timing} · {occupancy.morning_occupied}/
+                {occupancy.total_morning_seats} booked
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-full bg-[#201B14] text-[#F0B04A] border border-[#E5A038]/40 flex items-center justify-center font-semibold text-sm">
+              AM
+            </div>
+          </div>
+
+          <div className="card-surface p-5 flex items-center justify-between">
+            <div>
+              <p className="text-[13px] text-[#B0A99F]">Evening shift</p>
+              <p className="text-[22px] font-bold text-[#F4F2EE] mt-1">
+                {occupancy.evening_available} seats
+              </p>
+              <p className="text-xs text-[#7D766D] mt-1">
+                {settings.evening_timing} · {occupancy.evening_occupied}/
+                {occupancy.total_evening_seats} booked
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-full bg-[#162231] text-[#7CC0FF] border border-[#2C629E]/50 flex items-center justify-center font-semibold text-sm">
+              PM
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Real Library Photo Gallery */}
+      <section className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 className="text-[18px] font-semibold text-[#F4F2EE] inline-flex items-center gap-2">
+              <Camera size={18} className="text-[#F0B04A]" /> Andar ka mahaul dekhein
+            </h2>
+            <p className="text-xs text-[#B0A99F] mt-0.5">
+              The Urban Library · Dhanbad ki asli photos (click karke bada dekhein)
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {GALLERY_ITEMS.map((item) => (
+            <button
+              key={item.src}
+              type="button"
+              onClick={() => setLightbox(item)}
+              className="card-surface overflow-hidden text-left group hover:border-[#E5A038]/60 transition-all cursor-pointer"
+            >
+              <div className="aspect-[16/10] overflow-hidden bg-[#11100F] relative">
+                <img
+                  src={item.src}
+                  alt={item.title}
+                  loading="lazy"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                />
+                <span className="absolute top-2.5 left-2.5 text-[11px] font-semibold bg-black/70 backdrop-blur text-[#F0B04A] px-2.5 py-0.5 rounded-full border border-white/10">
+                  {item.tag}
+                </span>
+              </div>
+              <div className="p-4">
+                <p className="text-sm font-semibold text-[#F4F2EE]">{item.title}</p>
+                <p className="text-xs text-[#B0A99F] mt-1 line-clamp-2">{item.desc}</p>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Facilities */}
+      <section id="section-facilities" className="space-y-3.5 scroll-mt-24">
+        <h2 className="text-[18px] font-semibold text-[#F4F2EE]">Facilities</h2>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="card-surface p-5">
+            <div className="flex items-center justify-between text-[#B0A99F] text-[13px]">
+              <span>Internet</span>
+              <Wifi size={16} className="text-[#7CC0FF]" />
+            </div>
+            <p className="text-[20px] font-bold text-[#F4F2EE] mt-1.5">WiFi</p>
+            <p className="text-xs text-[#7D766D] mt-1">High-speed dual fiber</p>
+          </div>
+
+          <div className="card-surface p-5">
+            <div className="flex items-center justify-between text-[#B0A99F] text-[13px]">
+              <span>Aaram</span>
+              <Wind size={16} className="text-[#7CC0FF]" />
+            </div>
+            <p className="text-[20px] font-bold text-[#F4F2EE] mt-1.5">AC</p>
+            <p className="text-xs text-[#7D766D] mt-1">Silent cooling & power backup</p>
+          </div>
+
+          <div className="card-surface p-5">
+            <div className="flex items-center justify-between text-[#B0A99F] text-[13px]">
+              <span>Saman</span>
+              <Lock size={16} className="text-[#F0B04A]" />
+            </div>
+            <p className="text-[20px] font-bold text-[#F4F2EE] mt-1.5">Locker</p>
+            <p className="text-xs text-[#7D766D] mt-1">
+              {occupancy.available_lockers} khali lockers available
+            </p>
+          </div>
+
+          <div className="card-surface p-5">
+            <div className="flex items-center justify-between text-[#B0A99F] text-[13px]">
+              <span>Timing</span>
+              <Clock size={16} className="text-[#F0B04A]" />
+            </div>
+            <p className="text-[17px] sm:text-[18px] font-bold text-[#F4F2EE] mt-1.5">
+              {settings.full_timing || '6:00 AM – 10:00 PM'}
+            </p>
+            <p className="text-xs text-[#7D766D] mt-1">Roz khula (Sunday bhi)</p>
+          </div>
+        </div>
+
+        <div className="card-surface px-5 py-3.5 flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-[#B0A99F]">
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 size={15} className="text-[#F0B04A]" /> RO Drinking Water
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 size={15} className="text-[#F0B04A]" /> Individual Desk LED & Charging Socket
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 size={15} className="text-[#F0B04A]" /> Daily Newspapers & Magazines
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 size={15} className="text-[#F0B04A]" /> CCTV Security & Separate Lunch Space
+          </span>
+        </div>
+      </section>
+
+      {/* Location / Contact + Landmark Recognition */}
+      <section id="section-contact" className="space-y-3.5 scroll-mt-24">
+        <h2 className="text-[18px] font-semibold text-[#F4F2EE]">Location & Pehchan</h2>
+        <div className="card-surface p-5 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-[13px] text-[#B0A99F] inline-flex items-center gap-1.5">
+                <MapPin size={15} className="text-[#F0B04A]" /> Official Address
+              </p>
+              <p className="text-[17px] sm:text-[19px] font-bold text-[#F4F2EE]">
+                {settings.address ||
+                  '2A, 2nd Floor, Shrishti Arijit Enclave, Opp. Police Line Main Gate, Hirapur, Dhanbad - 826001'}
+              </p>
+              <p className="text-xs text-[#7CC0FF]">
+                Contact: 7352017518 · 9123270269
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <a
+                href={mapsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-outline px-4 py-2 text-[13px] inline-flex items-center gap-1.5"
+              >
+                <MapPin size={14} /> Google Maps Directions <ExternalLink size={13} />
+              </a>
+              <a
+                href={`tel:+${settings.whatsapp || '917352017518'}`}
+                className="btn-outline px-4 py-2 text-[13px] inline-flex items-center gap-1.5"
+              >
+                <Phone size={14} /> Call Desk
+              </a>
+              <button
+                type="button"
+                onClick={onJoinClick}
+                className="btn-primary px-4 py-2 text-[13px] cursor-pointer"
+              >
+                Seat Book Karein
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            {/* Interactive Map */}
+            <div className="lg:col-span-7 rounded-xl overflow-hidden border border-[#2A2521] bg-[#11100F] h-64 sm:h-72">
+              <iframe
+                title="The Urban Library Dhanbad Location Map"
+                src={embedUrl}
+                className="w-full h-full border-0"
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                allowFullScreen
+              />
+            </div>
+
+            {/* Landmark Photo Switcher (Banner / Building) */}
+            <div className="lg:col-span-5 flex flex-col rounded-xl overflow-hidden border border-[#2A2521] bg-[#11100F] h-64 sm:h-72">
+              <div className="flex items-center justify-between px-3 py-2 border-b border-[#2A2521] bg-[#171513]">
+                <span className="text-xs font-medium text-[#B0A99F]">Bahar se Pehchan</span>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setLandmarkTab('banner')}
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium cursor-pointer ${
+                      landmarkTab === 'banner'
+                        ? 'bg-[#1D6FD1] text-white'
+                        : 'text-[#B0A99F] hover:bg-[#221E1B]'
+                    }`}
+                  >
+                    Board
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLandmarkTab('building')}
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium cursor-pointer ${
+                      landmarkTab === 'building'
+                        ? 'bg-[#1D6FD1] text-white'
+                        : 'text-[#B0A99F] hover:bg-[#221E1B]'
+                    }`}
+                  >
+                    Building
+                  </button>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setLightbox({
+                    src:
+                      landmarkTab === 'banner'
+                        ? '/images/brand-banner.webp'
+                        : '/images/building.webp',
+                    title:
+                      landmarkTab === 'banner'
+                        ? 'The Urban Library Official Board'
+                        : 'Shrishti Arijit Enclave Building View',
+                    desc: '2A, 2nd Floor, Shrishti Arijit Enclave, Opp. Police Line Main Gate, Dhanbad',
+                  })
+                }
+                className="flex-1 overflow-hidden relative cursor-pointer group"
+              >
+                <img
+                  src={
+                    landmarkTab === 'banner' ? '/images/brand-banner.webp' : '/images/building.webp'
+                  }
+                  alt="The Urban Library Dhanbad Landmark"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                />
+                <span className="absolute bottom-2 right-2 text-[11px] bg-black/70 text-white px-2.5 py-1 rounded-md border border-white/15">
+                  Click to zoom
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Lightbox Modal */}
+      {lightbox && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setLightbox(null)}
+        >
+          <div
+            className="bg-[#171513] border border-[#2A2521] rounded-2xl max-w-3xl w-full overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#2A2521]">
+              <div>
+                <h3 className="text-base font-bold text-[#F4F2EE]">{lightbox.title}</h3>
+                {(lightbox.desc || lightbox.subtitle) && (
+                  <p className="text-xs text-[#B0A99F]">{lightbox.desc || lightbox.subtitle}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightbox(null)}
+                className="p-1.5 rounded-lg hover:bg-[#221E1B] text-[#B0A99F] cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="bg-black flex items-center justify-center max-h-[75vh]">
+              <img
+                src={lightbox.src}
+                alt={lightbox.title}
+                className="max-h-[75vh] w-auto object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

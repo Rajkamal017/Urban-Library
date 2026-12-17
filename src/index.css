@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --bg-canvas: #0d0c0b;
+    --bg-card: #171513;
+    --bg-selected: #201b14;
+    --border-subtle: #2a2521;
+    --brand-blue: #1d6fd1;
+    --brand-blue-hover: #2780eb;
+    --brand-blue-soft: #6ab4ff;
+    --brand-amber: #e5a038;
+    --text-primary: #f4f2ee;
+    --text-secondary: #b0a99f;
+    --text-muted: #7d766d;
+  }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+  }
+
+  input,
+  select,
+  textarea {
+    color-scheme: dark;
+  }
+}
+
+.card-surface {
+  background-color: #171513;
+  border: 1px solid #2a2521;
+  border-radius: 14px;
+}
+
+.card-selected {
+  background-color: #201b14;
+  border: 1.5px solid #e5a038;
+  border-radius: 14px;
+}
+
+.btn-primary {
+  background-color: #1d6fd1;
+  color: #ffffff;
+  border-radius: 10px;
+  font-weight: 500;
+  transition: background-color 150ms ease, transform 100ms ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: #2780eb;
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.btn-outline {
+  background-color: #171513;
+  color: #7cc0ff;
+  border: 1.25px solid #2c629e;
+  border-radius: 10px;
+  font-weight: 500;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.btn-outline:hover:not(:disabled) {
+  background-color: #162231;
+  border-color: #4690e0;
+}

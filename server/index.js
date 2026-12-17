@@ -1,0 +1,1125 @@
+import express from 'express';
+import cors from 'cors';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { pool, getTodayStr, formatTimeNow } from './db.js';
+import { runMigrationAndSeed } from './migrate.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+const PORT = process.env.PORT || 3001;
+
+app.use(cors());
+app.use(express.json());
+
+function asyncHandler(fn) {
+  return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+}
+
+async function getSettingsMap() {
+  const { rows } = await pool.query('SELECT key, value FROM settings');
+  const map = {};
+  for (const r of rows) map[r.key] = r.value;
+  return map;
+}
+
+function addDaysToDateStr(dateStr, days) {
+  const todayStr = getTodayStr();
+  const baseStr = dateStr && dateStr > todayStr ? dateStr : todayStr;
+  const [y, m, d] = baseStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + days);
+  const yyyy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function daysBetween(fromStr, toStr) {
+  const [y1, m1, d1] = fromStr.split('-').map(Number);
+  const [y2, m2, d2] = toStr.split('-').map(Number);
+  const a = new Date(y1, m1 - 1, d1);
+  const b = new Date(y2, m2 - 1, d2);
+  return Math.round((b - a) / (1000 * 60 * 60 * 24));
+}
+
+async function computeOccupancy(settings) {
+  const today = getTodayStr();
+  const [{ rows: activeStudents }, { rows: lockerCounts }] = await Promise.all([
+    pool.query(
+      "SELECT shift FROM students WHERE status != 'expired' AND valid_till >= $1",
+      [today]
+    ),
+    pool.query("SELECT COUNT(*)::int AS c FROM lockers WHERE status = 'available'"),
+  ]);
+
+  let morningOccupied = 0;
+  let eveningOccupied = 0;
+  for (const s of activeStudents) {
+    if (s.shift === 'Morning' || s.shift === 'Full Day') morningOccupied++;
+    if (s.shift === 'Evening' || s.shift === 'Full Day') eveningOccupied++;
+  }
+
+  const totalMorning = Number(settings.total_morning_seats || 50);
+  const totalEvening = Number(settings.total_evening_seats || 50);
+  const availableLockers = lockerCounts[0]?.c || 0;
+
+  return {
+    morning_occupied: morningOccupied,
+    evening_occupied: eveningOccupied,
+    total_morning_seats: totalMorning,
+    total_evening_seats: totalEvening,
+    morning_available: Math.max(0, totalMorning - morningOccupied),
+    evening_available: Math.max(0, totalEvening - eveningOccupied),
+    available_lockers: availableLockers,
+  };
+}
+
+function formatPlanLabel(planType) {
+  if (planType === 'monthly_full') return 'Monthly · Full day';
+  if (planType === 'quarterly') return '3 mahine ya zyada';
+  return 'Monthly · Shift wise';
+}
+
+// 1. Public Overview
+app.get(
+  '/api/public/overview',
+  asyncHandler(async (_req, res) => {
+    const settings = await getSettingsMap();
+    const occupancy = await computeOccupancy(settings);
+    res.json({ settings, occupancy });
+  })
+);
+
+// 2. Authentication
+app.post(
+  '/api/auth/login',
+  asyncHandler(async (req, res) => {
+    const { role, phone, pin, username, password } = req.body || {};
+
+    if (role === 'owner') {
+      if (username === 'admin' && password === 'urban123') {
+        return res.json({
+          ok: true,
+          role: 'owner',
+          user: { name: 'Library Owner', username: 'admin' },
+        });
+      }
+      return res.status(401).json({ ok: false, message: 'Galat admin username ya password.' });
+    }
+
+    const cleanPhone = String(phone || '').replace(/\D/g, '').slice(-10);
+    const { rows } = await pool.query('SELECT * FROM students WHERE phone = $1', [cleanPhone]);
+    const student = rows[0];
+    if (!student) {
+      return res.status(404).json({ ok: false, message: 'Is mobile number se koi account nahi mila.' });
+    }
+    if (String(pin || '') !== String(student.pin)) {
+      return res.status(401).json({ ok: false, message: 'Galat PIN. Demo ke liye 1234 try karein.' });
+    }
+
+    return res.json({
+      ok: true,
+      role: 'student',
+      student,
+    });
+  })
+);
+
+app.get(
+  '/api/auth/demo-accounts',
+  asyncHandler(async (_req, res) => {
+    const { rows } = await pool.query(
+      'SELECT id, name, phone, shift, plan_type, status FROM students ORDER BY id ASC LIMIT 4'
+    );
+    res.json({ students: rows });
+  })
+);
+
+// 3. Public Join Flow
+app.post(
+  '/api/public/join',
+  asyncHandler(async (req, res) => {
+    const {
+      name,
+      phone,
+      pin = '1234',
+      exam_goal = 'Competitive Exam',
+      plan_type = 'monthly_shift',
+      shift = 'Morning',
+      include_locker = false,
+      payment_mode = 'Online',
+    } = req.body || {};
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({ ok: false, message: 'Apna naam zaroor daalein.' });
+    }
+    const cleanPhone = String(phone || '').replace(/\D/g, '').slice(-10);
+    if (cleanPhone.length < 10) {
+      return res.status(400).json({ ok: false, message: '10-digit mobile number daalein.' });
+    }
+
+    const { rows: existing } = await pool.query('SELECT id FROM students WHERE phone = $1', [
+      cleanPhone,
+    ]);
+    if (existing.length > 0) {
+      return res.status(409).json({
+        ok: false,
+        message: 'Ye mobile number pehle se registered hai. Login karke plan renew karein.',
+      });
+    }
+
+    const settings = await getSettingsMap();
+    const months = plan_type === 'quarterly' ? 3 : 1;
+    const effectiveShift = plan_type === 'monthly_full' ? 'Full Day' : shift;
+
+    let baseFee = Number(settings.price_monthly_shift || 700);
+    if (plan_type === 'monthly_full') baseFee = Number(settings.price_monthly_full || 1200);
+    if (plan_type === 'quarterly') {
+      baseFee =
+        effectiveShift === 'Full Day'
+          ? Number(settings.price_monthly_full || 1200) * 3 - 300
+          : Number(settings.price_quarterly || 1900);
+    }
+
+    const registrationFee = Number(settings.registration_fee || 100);
+    const securityDeposit = Number(settings.security_deposit || 300);
+    const lockerFee = include_locker ? Number(settings.locker_fee || 150) * months : 0;
+    const totalAmount = baseFee + registrationFee + securityDeposit + lockerFee;
+
+    const today = getTodayStr();
+    const validTill = addDaysToDateStr(today, months * 30);
+    const isOnline = payment_mode === 'Online';
+    const studentStatus = isOnline ? 'active' : 'pending_cash';
+    const paymentStatus = isOnline ? 'paid' : 'pending';
+    const nowIso = new Date().toISOString();
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      let assignedLocker = null;
+      if (include_locker) {
+        const { rows: freeRows } = await client.query(
+          "SELECT locker_no FROM lockers WHERE status = 'available' ORDER BY locker_no ASC LIMIT 1 FOR UPDATE SKIP LOCKED"
+        );
+        if (freeRows[0]) {
+          assignedLocker = freeRows[0].locker_no;
+        }
+      }
+
+      const { rows: stuRows } = await client.query(
+        `INSERT INTO students (name, phone, pin, exam_goal, plan_type, shift, seat_no, locker_no, valid_till, status, whatsapp_reminder, joined_at)
+         VALUES ($1, $2, $3, $4, $5, $6, NULL, $7, $8, $9, 1, $10)
+         RETURNING *`,
+        [
+          name.trim(),
+          cleanPhone,
+          String(pin || '1234').slice(0, 6),
+          exam_goal.trim() || 'Competitive Exam',
+          plan_type,
+          effectiveShift,
+          assignedLocker,
+          validTill,
+          studentStatus,
+          today,
+        ]
+      );
+      const student = stuRows[0];
+
+      if (assignedLocker) {
+        await client.query(
+          "UPDATE lockers SET student_id = $1, status = 'occupied' WHERE locker_no = $2",
+          [student.id, assignedLocker]
+        );
+      }
+
+      await client.query(
+        `INSERT INTO payments (student_id, student_name, amount, base_fee, registration_fee, security_deposit, locker_fee, mode, status, plan_label, shift, months, note, created_at, paid_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+        [
+          student.id,
+          name.trim(),
+          totalAmount,
+          baseFee,
+          registrationFee,
+          securityDeposit,
+          lockerFee,
+          isOnline ? 'Online' : 'Cash',
+          paymentStatus,
+          formatPlanLabel(plan_type),
+          effectiveShift,
+          months,
+          isOnline ? 'New Joining (UPI)' : 'Counter par cash dunga',
+          nowIso,
+          isOnline ? nowIso : null,
+        ]
+      );
+
+      await client.query('COMMIT');
+      res.status(201).json({ ok: true, student, amount: totalAmount });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+// 4. Student Portal Data
+app.get(
+  '/api/student/:id',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
+    const student = stuRows[0];
+    if (!student) return res.status(404).json({ ok: false, message: 'Student nahi mila.' });
+
+    const today = getTodayStr();
+    const monthPrefix = today.slice(0, 7);
+
+    const [monthCountRes, recentAttRes, todayAttRes, paymentsRes, settings] = await Promise.all([
+      pool.query(
+        'SELECT COUNT(*)::int AS c FROM attendance WHERE student_id = $1 AND date LIKE $2',
+        [id, `${monthPrefix}%`]
+      ),
+      pool.query(
+        'SELECT * FROM attendance WHERE student_id = $1 ORDER BY date DESC, id DESC LIMIT 15',
+        [id]
+      ),
+      pool.query('SELECT * FROM attendance WHERE student_id = $1 AND date = $2', [id, today]),
+      pool.query('SELECT * FROM payments WHERE student_id = $1 ORDER BY id DESC', [id]),
+      getSettingsMap(),
+    ]);
+
+    const occupancy = await computeOccupancy(settings);
+    const daysLeft = daysBetween(today, student.valid_till);
+    const recentAttendance = recentAttRes.rows;
+
+    res.json({
+      student: { ...student, days_left: daysLeft },
+      attendance: {
+        present_days: monthCountRes.rows[0].c,
+        last_check_in: recentAttendance[0] || null,
+        checked_in_today: todayAttRes.rows.length > 0,
+        history: recentAttendance,
+      },
+      payments: paymentsRes.rows,
+      settings,
+      occupancy,
+    });
+  })
+);
+
+app.post(
+  '/api/student/:id/checkin',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const { qr_code, seat_used } = req.body || {};
+    const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
+    const student = stuRows[0];
+    if (!student) return res.status(404).json({ ok: false, message: 'Student nahi mila.' });
+
+    const settings = await getSettingsMap();
+    if (qr_code && qr_code.trim() !== settings.daily_qr_code) {
+      return res.status(400).json({
+        ok: false,
+        message: `Galat QR code. Library desk wala code (${settings.daily_qr_code}) scan karein.`,
+      });
+    }
+
+    const today = getTodayStr();
+    const { rows: existingRows } = await pool.query(
+      'SELECT * FROM attendance WHERE student_id = $1 AND date = $2',
+      [id, today]
+    );
+
+    if (existingRows[0]) {
+      return res.json({
+        ok: true,
+        already_checked_in: true,
+        attendance: existingRows[0],
+        message: `Aaj ki attendance (${existingRows[0].check_in_time}) pehle se mark hai.`,
+      });
+    }
+
+    const timeNow = formatTimeNow();
+    const seatNum = seat_used ? Number(seat_used) : student.seat_no;
+    const { rows: inserted } = await pool.query(
+      'INSERT INTO attendance (student_id, date, check_in_time, seat_used, method) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+      [id, today, timeNow, seatNum, 'QR']
+    );
+
+    res.json({
+      ok: true,
+      already_checked_in: false,
+      attendance: inserted[0],
+      message: `Attendance mark ho gayi (${timeNow}). Padhai shuru karein!`,
+    });
+  })
+);
+
+app.post(
+  '/api/student/:id/renew',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const {
+      plan_type = 'monthly_shift',
+      shift,
+      include_locker,
+      payment_mode = 'Online',
+    } = req.body || {};
+
+    const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
+    const student = stuRows[0];
+    if (!student) return res.status(404).json({ ok: false, message: 'Student nahi mila.' });
+
+    const settings = await getSettingsMap();
+    const months = plan_type === 'quarterly' ? 3 : 1;
+    const effectiveShift =
+      plan_type === 'monthly_full' ? 'Full Day' : shift || student.shift || 'Morning';
+
+    let baseFee = Number(settings.price_monthly_shift || 700);
+    if (plan_type === 'monthly_full') baseFee = Number(settings.price_monthly_full || 1200);
+    if (plan_type === 'quarterly') {
+      baseFee =
+        effectiveShift === 'Full Day'
+          ? Number(settings.price_monthly_full || 1200) * 3 - 300
+          : Number(settings.price_quarterly || 1900);
+    }
+
+    const wantsLocker = include_locker !== undefined ? include_locker : Boolean(student.locker_no);
+    const lockerFee = wantsLocker ? Number(settings.locker_fee || 150) * months : 0;
+    const totalAmount = baseFee + lockerFee;
+
+    const isOnline = payment_mode === 'Online';
+    const newValidTill = addDaysToDateStr(student.valid_till, months * 30);
+    const nowIso = new Date().toISOString();
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      let assignedLocker = student.locker_no;
+      if (wantsLocker && !assignedLocker) {
+        const { rows: freeRows } = await client.query(
+          "SELECT locker_no FROM lockers WHERE status = 'available' ORDER BY locker_no ASC LIMIT 1 FOR UPDATE SKIP LOCKED"
+        );
+        if (freeRows[0]) {
+          assignedLocker = freeRows[0].locker_no;
+          await client.query(
+            "UPDATE lockers SET student_id = $1, status = 'occupied' WHERE locker_no = $2",
+            [id, assignedLocker]
+          );
+        }
+      }
+
+      const { rows: updatedRows } = await client.query(
+        `UPDATE students SET plan_type = $1, shift = $2, locker_no = $3, valid_till = $4, status = $5 WHERE id = $6 RETURNING *`,
+        [
+          plan_type,
+          effectiveShift,
+          assignedLocker,
+          isOnline ? newValidTill : student.valid_till,
+          isOnline ? 'active' : 'pending_cash',
+          id,
+        ]
+      );
+
+      await client.query(
+        `INSERT INTO payments (student_id, student_name, amount, base_fee, registration_fee, security_deposit, locker_fee, mode, status, plan_label, shift, months, note, created_at, paid_at)
+         VALUES ($1, $2, $3, $4, 0, 0, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+        [
+          id,
+          student.name,
+          totalAmount,
+          baseFee,
+          lockerFee,
+          isOnline ? 'Online' : 'Cash',
+          isOnline ? 'paid' : 'pending',
+          formatPlanLabel(plan_type),
+          effectiveShift,
+          months,
+          isOnline ? 'Plan Renewal (UPI)' : 'Renewal - Counter par cash dunga',
+          nowIso,
+          isOnline ? nowIso : null,
+        ]
+      );
+
+      await client.query('COMMIT');
+      res.json({ ok: true, student: updatedRows[0], amount: totalAmount });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+app.patch(
+  '/api/student/:id/preferences',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const { whatsapp_reminder, exam_goal } = req.body || {};
+    const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
+    const student = stuRows[0];
+    if (!student) return res.status(404).json({ ok: false, message: 'Student nahi mila.' });
+
+    const nextReminder =
+      whatsapp_reminder !== undefined ? (whatsapp_reminder ? 1 : 0) : student.whatsapp_reminder;
+    const nextGoal = exam_goal !== undefined ? exam_goal : student.exam_goal;
+
+    const { rows: updated } = await pool.query(
+      'UPDATE students SET whatsapp_reminder = $1, exam_goal = $2 WHERE id = $3 RETURNING *',
+      [nextReminder, nextGoal, id]
+    );
+
+    res.json({ ok: true, student: updated[0] });
+  })
+);
+
+// 5. Owner Dashboard
+app.get(
+  '/api/owner/dashboard',
+  asyncHandler(async (_req, res) => {
+    const settings = await getSettingsMap();
+    const occupancy = await computeOccupancy(settings);
+    const today = getTodayStr();
+    const monthPrefix = today.slice(0, 7);
+
+    const [
+      todayPresentRes,
+      onlineRes,
+      cashRes,
+      pendingPaymentsRes,
+      allStudentsRes,
+      recentCheckinsRes,
+    ] = await Promise.all([
+      pool.query('SELECT COUNT(*)::int AS c FROM attendance WHERE date = $1', [today]),
+      pool.query(
+        "SELECT COALESCE(SUM(amount), 0)::int AS total FROM payments WHERE mode = 'Online' AND status = 'paid' AND COALESCE(paid_at, created_at) LIKE $1",
+        [`${monthPrefix}%`]
+      ),
+      pool.query(
+        "SELECT COALESCE(SUM(amount), 0)::int AS total FROM payments WHERE mode = 'Cash' AND status = 'paid' AND COALESCE(paid_at, created_at) LIKE $1",
+        [`${monthPrefix}%`]
+      ),
+      pool.query(
+        `SELECT p.*, s.phone, s.shift AS student_shift
+         FROM payments p
+         JOIN students s ON p.student_id = s.id
+         WHERE p.status = 'pending'
+         ORDER BY p.id DESC`
+      ),
+      pool.query('SELECT * FROM students ORDER BY id DESC'),
+      pool.query(
+        `SELECT a.*, s.name, s.shift, s.phone
+         FROM attendance a
+         JOIN students s ON a.student_id = s.id
+         WHERE a.date = $1
+         ORDER BY a.id DESC LIMIT 8`,
+        [today]
+      ),
+    ]);
+
+    const pendingPayments = pendingPaymentsRes.rows;
+    const allStudents = allStudentsRes.rows;
+
+    const expiringSoon = allStudents
+      .map((s) => ({ ...s, days_left: daysBetween(today, s.valid_till) }))
+      .filter((s) => s.status === 'active' && s.days_left >= 0 && s.days_left <= 7)
+      .sort((a, b) => a.days_left - b.days_left);
+
+    const feesPendingStudentsCount = new Set([
+      ...pendingPayments.map((p) => p.student_id),
+      ...allStudents
+        .filter((s) => s.status === 'pending_cash' || daysBetween(today, s.valid_till) < 0)
+        .map((s) => s.id),
+    ]).size;
+
+    res.json({
+      settings,
+      metrics: {
+        ...occupancy,
+        today_present: todayPresentRes.rows[0].c,
+        online_this_month: onlineRes.rows[0].total,
+        cash_this_month: cashRes.rows[0].total,
+        fees_pending_count: feesPendingStudentsCount,
+        expiring_soon_count: expiringSoon.length,
+      },
+      pending_payments: pendingPayments,
+      expiring_soon: expiringSoon,
+      recent_checkins: recentCheckinsRes.rows,
+    });
+  })
+);
+
+// 6. Owner Students CRUD
+app.get(
+  '/api/owner/students',
+  asyncHandler(async (_req, res) => {
+    const today = getTodayStr();
+    const monthPrefix = today.slice(0, 7);
+
+    const [studentsRes, attCountsRes, todayAttRes, pendingSumsRes] = await Promise.all([
+      pool.query('SELECT * FROM students ORDER BY id DESC'),
+      pool.query(
+        'SELECT student_id, COUNT(*)::int AS c FROM attendance WHERE date LIKE $1 GROUP BY student_id',
+        [`${monthPrefix}%`]
+      ),
+      pool.query('SELECT student_id, check_in_time FROM attendance WHERE date = $1', [today]),
+      pool.query(
+        "SELECT student_id, COALESCE(SUM(amount), 0)::int AS amt FROM payments WHERE status = 'pending' GROUP BY student_id"
+      ),
+    ]);
+
+    const attMap = Object.fromEntries(attCountsRes.rows.map((r) => [r.student_id, r.c]));
+    const todayMap = Object.fromEntries(todayAttRes.rows.map((r) => [r.student_id, r.check_in_time]));
+    const pendingMap = Object.fromEntries(pendingSumsRes.rows.map((r) => [r.student_id, r.amt]));
+
+    const enriched = studentsRes.rows.map((s) => ({
+      ...s,
+      days_left: daysBetween(today, s.valid_till),
+      present_this_month: attMap[s.id] || 0,
+      checked_in_today: todayMap[s.id] || null,
+      pending_amount: pendingMap[s.id] || 0,
+    }));
+
+    res.json({ students: enriched });
+  })
+);
+
+app.post(
+  '/api/owner/students',
+  asyncHandler(async (req, res) => {
+    const {
+      name,
+      phone,
+      pin = '1234',
+      exam_goal = 'Competitive Exam',
+      plan_type = 'monthly_shift',
+      shift = 'Morning',
+      seat_no = null,
+      locker_no = null,
+      amount_paid = 0,
+      payment_mode = 'Cash',
+      payment_status = 'paid',
+    } = req.body || {};
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({ ok: false, message: 'Student ka naam zaroori hai.' });
+    }
+    const cleanPhone = String(phone || '').replace(/\D/g, '').slice(-10);
+    if (cleanPhone.length < 10) {
+      return res.status(400).json({ ok: false, message: '10-digit mobile number daalein.' });
+    }
+
+    const { rows: existing } = await pool.query('SELECT id FROM students WHERE phone = $1', [
+      cleanPhone,
+    ]);
+    if (existing.length > 0) {
+      return res.status(409).json({ ok: false, message: 'Ye mobile number pehle se registered hai.' });
+    }
+
+    const today = getTodayStr();
+    const months = plan_type === 'quarterly' ? 3 : 1;
+    const effectiveShift = plan_type === 'monthly_full' ? 'Full Day' : shift;
+    const validTill = addDaysToDateStr(today, months * 30);
+    const parsedLocker = locker_no ? Number(locker_no) : null;
+    const parsedSeat = seat_no ? Number(seat_no) : null;
+    const studentStatus = payment_status === 'pending' ? 'pending_cash' : 'active';
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const { rows: stuRows } = await client.query(
+        `INSERT INTO students (name, phone, pin, exam_goal, plan_type, shift, seat_no, locker_no, valid_till, status, whatsapp_reminder, joined_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, $11)
+         RETURNING *`,
+        [
+          name.trim(),
+          cleanPhone,
+          String(pin || '1234'),
+          exam_goal.trim() || 'Competitive Exam',
+          plan_type,
+          effectiveShift,
+          parsedSeat,
+          parsedLocker,
+          validTill,
+          studentStatus,
+          today,
+        ]
+      );
+      const student = stuRows[0];
+
+      if (parsedLocker) {
+        await client.query(
+          "UPDATE lockers SET student_id = $1, status = 'occupied' WHERE locker_no = $2",
+          [student.id, parsedLocker]
+        );
+      }
+
+      const amt = Number(amount_paid || 0);
+      if (amt > 0) {
+        const nowIso = new Date().toISOString();
+        await client.query(
+          `INSERT INTO payments (student_id, student_name, amount, base_fee, registration_fee, security_deposit, locker_fee, mode, status, plan_label, shift, months, note, created_at, paid_at)
+           VALUES ($1, $2, $3, $4, 0, 0, 0, $5, $6, $7, $8, $9, $10, $11, $12)`,
+          [
+            student.id,
+            name.trim(),
+            amt,
+            amt,
+            payment_mode,
+            payment_status,
+            formatPlanLabel(plan_type),
+            effectiveShift,
+            months,
+            'Owner Desk Entry',
+            nowIso,
+            payment_status === 'paid' ? nowIso : null,
+          ]
+        );
+      }
+
+      await client.query('COMMIT');
+      res.status(201).json({ ok: true, student });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+app.patch(
+  '/api/owner/students/:id',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
+    const student = stuRows[0];
+    if (!student) return res.status(404).json({ ok: false, message: 'Student nahi mila.' });
+
+    const { name, phone, exam_goal, plan_type, shift, seat_no, locker_no, valid_till, status } =
+      req.body || {};
+
+    const nextLocker =
+      locker_no !== undefined ? (locker_no ? Number(locker_no) : null) : student.locker_no;
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      if (nextLocker !== student.locker_no) {
+        if (student.locker_no) {
+          await client.query(
+            "UPDATE lockers SET student_id = NULL, status = 'available' WHERE locker_no = $1",
+            [student.locker_no]
+          );
+        }
+        if (nextLocker) {
+          await client.query(
+            "UPDATE lockers SET student_id = $1, status = 'occupied' WHERE locker_no = $2",
+            [id, nextLocker]
+          );
+        }
+      }
+
+      const { rows: updated } = await client.query(
+        `UPDATE students
+         SET name = $1, phone = $2, exam_goal = $3, plan_type = $4, shift = $5, seat_no = $6, locker_no = $7, valid_till = $8, status = $9
+         WHERE id = $10
+         RETURNING *`,
+        [
+          name !== undefined ? name.trim() : student.name,
+          phone !== undefined ? String(phone).replace(/\D/g, '').slice(-10) : student.phone,
+          exam_goal !== undefined ? exam_goal : student.exam_goal,
+          plan_type !== undefined ? plan_type : student.plan_type,
+          shift !== undefined ? shift : student.shift,
+          seat_no !== undefined ? (seat_no ? Number(seat_no) : null) : student.seat_no,
+          nextLocker,
+          valid_till !== undefined ? valid_till : student.valid_till,
+          status !== undefined ? status : student.status,
+          id,
+        ]
+      );
+
+      await client.query('COMMIT');
+      res.json({ ok: true, student: updated[0] });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+app.delete(
+  '/api/owner/students/:id',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        "UPDATE lockers SET student_id = NULL, status = 'available' WHERE student_id = $1",
+        [id]
+      );
+      await client.query('DELETE FROM students WHERE id = $1', [id]);
+      await client.query('COMMIT');
+      res.json({ ok: true });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+app.post(
+  '/api/owner/students/:id/checkin',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
+    const student = stuRows[0];
+    if (!student) return res.status(404).json({ ok: false, message: 'Student nahi mila.' });
+
+    const today = getTodayStr();
+    const { rows: existing } = await pool.query(
+      'SELECT * FROM attendance WHERE student_id = $1 AND date = $2',
+      [id, today]
+    );
+    if (existing[0]) {
+      return res.json({ ok: true, already_checked_in: true, attendance: existing[0] });
+    }
+
+    const timeNow = formatTimeNow();
+    const { rows: inserted } = await pool.query(
+      'INSERT INTO attendance (student_id, date, check_in_time, seat_used, method) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+      [id, today, timeNow, student.seat_no, 'Owner']
+    );
+
+    res.json({ ok: true, attendance: inserted[0] });
+  })
+);
+
+// 7. Owner Seats Map
+app.get(
+  '/api/owner/seats',
+  asyncHandler(async (_req, res) => {
+    const settings = await getSettingsMap();
+    const totalSeats = Math.max(
+      Number(settings.total_morning_seats || 50),
+      Number(settings.total_evening_seats || 50)
+    );
+    const today = getTodayStr();
+
+    const [studentsRes, todayAttRes] = await Promise.all([
+      pool.query(
+        "SELECT id, name, phone, shift, seat_no, status, valid_till FROM students WHERE status != 'expired' AND valid_till >= $1",
+        [today]
+      ),
+      pool.query('SELECT student_id, seat_used, check_in_time FROM attendance WHERE date = $1', [
+        today,
+      ]),
+    ]);
+
+    const students = studentsRes.rows;
+    const attByStudent = Object.fromEntries(todayAttRes.rows.map((a) => [a.student_id, a]));
+
+    const seats = [];
+    for (let num = 1; num <= totalSeats; num++) {
+      const morningHolder = students.find(
+        (s) => s.seat_no === num && (s.shift === 'Morning' || s.shift === 'Full Day')
+      );
+      const eveningHolder = students.find(
+        (s) => s.seat_no === num && (s.shift === 'Evening' || s.shift === 'Full Day')
+      );
+      const presentHolder = students.find((s) => attByStudent[s.id]?.seat_used === num);
+
+      seats.push({
+        seat_no: num,
+        morning_holder: morningHolder
+          ? { id: morningHolder.id, name: morningHolder.name, shift: morningHolder.shift }
+          : null,
+        evening_holder: eveningHolder
+          ? { id: eveningHolder.id, name: eveningHolder.name, shift: eveningHolder.shift }
+          : null,
+        present_today: presentHolder
+          ? {
+              id: presentHolder.id,
+              name: presentHolder.name,
+              check_in_time: attByStudent[presentHolder.id].check_in_time,
+            }
+          : null,
+      });
+    }
+
+    const occupancy = await computeOccupancy(settings);
+    res.json({ seats, occupancy, settings });
+  })
+);
+
+// 8. Owner Payments
+app.get(
+  '/api/owner/payments',
+  asyncHandler(async (_req, res) => {
+    const { rows } = await pool.query(
+      `SELECT p.*, s.phone, s.valid_till
+       FROM payments p
+       LEFT JOIN students s ON p.student_id = s.id
+       ORDER BY p.id DESC`
+    );
+    res.json({ payments: rows });
+  })
+);
+
+app.post(
+  '/api/owner/payments/cash',
+  asyncHandler(async (req, res) => {
+    const { student_id, amount, months = 1, note = 'Counter Cash Entry', extend_plan = true } =
+      req.body || {};
+    const id = Number(student_id);
+    const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
+    const student = stuRows[0];
+    if (!student) return res.status(404).json({ ok: false, message: 'Student chunein.' });
+
+    const amt = Number(amount || 0);
+    if (amt <= 0) return res.status(400).json({ ok: false, message: 'Valid amount daalein.' });
+
+    const nowIso = new Date().toISOString();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const { rows: pendingRows } = await client.query(
+        "SELECT * FROM payments WHERE student_id = $1 AND status = 'pending' ORDER BY id DESC LIMIT 1",
+        [id]
+      );
+      const pending = pendingRows[0];
+
+      if (pending && Math.abs(pending.amount - amt) < 1) {
+        await client.query(
+          "UPDATE payments SET status = 'paid', mode = 'Cash', paid_at = $1, note = $2 WHERE id = $3",
+          [nowIso, note || 'Counter Cash Received', pending.id]
+        );
+        const nextValid =
+          student.status === 'pending_cash'
+            ? student.valid_till
+            : extend_plan
+            ? addDaysToDateStr(student.valid_till, Number(months) * 30)
+            : student.valid_till;
+        await client.query("UPDATE students SET status = 'active', valid_till = $1 WHERE id = $2", [
+          nextValid,
+          id,
+        ]);
+        await client.query('COMMIT');
+        return res.json({ ok: true, approved_pending: true });
+      }
+
+      await client.query(
+        `INSERT INTO payments (student_id, student_name, amount, base_fee, registration_fee, security_deposit, locker_fee, mode, status, plan_label, shift, months, note, created_at, paid_at)
+         VALUES ($1, $2, $3, $4, 0, 0, 0, 'Cash', 'paid', $5, $6, $7, $8, $9, $10)`,
+        [
+          id,
+          student.name,
+          amt,
+          amt,
+          formatPlanLabel(student.plan_type),
+          student.shift,
+          Number(months),
+          note || 'Counter Cash Entry',
+          nowIso,
+          nowIso,
+        ]
+      );
+
+      const nextValid = extend_plan
+        ? addDaysToDateStr(student.valid_till, Number(months) * 30)
+        : student.valid_till;
+      await client.query("UPDATE students SET status = 'active', valid_till = $1 WHERE id = $2", [
+        nextValid,
+        id,
+      ]);
+
+      await client.query('COMMIT');
+      res.status(201).json({ ok: true });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+app.post(
+  '/api/owner/payments/:id/approve',
+  asyncHandler(async (req, res) => {
+    const paymentId = Number(req.params.id);
+    const { rows: payRows } = await pool.query('SELECT * FROM payments WHERE id = $1', [paymentId]);
+    const payment = payRows[0];
+    if (!payment) return res.status(404).json({ ok: false, message: 'Payment record nahi mila.' });
+
+    const nowIso = new Date().toISOString();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("UPDATE payments SET status = 'paid', paid_at = $1 WHERE id = $2", [
+        nowIso,
+        paymentId,
+      ]);
+
+      const { rows: stuRows } = await client.query('SELECT * FROM students WHERE id = $1', [
+        payment.student_id,
+      ]);
+      const student = stuRows[0];
+      if (student) {
+        const nextValid =
+          student.status === 'pending_cash'
+            ? student.valid_till
+            : addDaysToDateStr(student.valid_till, Number(payment.months || 1) * 30);
+        await client.query("UPDATE students SET status = 'active', valid_till = $1 WHERE id = $2", [
+          nextValid,
+          student.id,
+        ]);
+      }
+
+      await client.query('COMMIT');
+      res.json({ ok: true });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+// 9. Owner Lockers
+app.get(
+  '/api/owner/lockers',
+  asyncHandler(async (_req, res) => {
+    const { rows } = await pool.query(
+      `SELECT l.locker_no, l.student_id, l.status, s.name AS student_name, s.phone AS student_phone, s.shift AS student_shift
+       FROM lockers l
+       LEFT JOIN students s ON l.student_id = s.id
+       ORDER BY l.locker_no ASC`
+    );
+    res.json({ lockers: rows });
+  })
+);
+
+app.post(
+  '/api/owner/lockers/:lockerNo/assign',
+  asyncHandler(async (req, res) => {
+    const lockerNo = Number(req.params.lockerNo);
+    const { student_id } = req.body || {};
+
+    const { rows: lockerRows } = await pool.query('SELECT * FROM lockers WHERE locker_no = $1', [
+      lockerNo,
+    ]);
+    const locker = lockerRows[0];
+    if (!locker) return res.status(404).json({ ok: false, message: 'Locker nahi mila.' });
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      if (locker.student_id) {
+        await client.query('UPDATE students SET locker_no = NULL WHERE id = $1', [locker.student_id]);
+      }
+
+      if (!student_id) {
+        await client.query(
+          "UPDATE lockers SET student_id = NULL, status = 'available' WHERE locker_no = $1",
+          [lockerNo]
+        );
+        await client.query('COMMIT');
+        return res.json({ ok: true });
+      }
+
+      const stuId = Number(student_id);
+      const { rows: stuRows } = await client.query('SELECT * FROM students WHERE id = $1', [stuId]);
+      const student = stuRows[0];
+      if (!student) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ ok: false, message: 'Student nahi mila.' });
+      }
+
+      if (student.locker_no && student.locker_no !== lockerNo) {
+        await client.query(
+          "UPDATE lockers SET student_id = NULL, status = 'available' WHERE locker_no = $1",
+          [student.locker_no]
+        );
+      }
+
+      await client.query(
+        "UPDATE lockers SET student_id = $1, status = 'occupied' WHERE locker_no = $2",
+        [stuId, lockerNo]
+      );
+      await client.query('UPDATE students SET locker_no = $1 WHERE id = $2', [lockerNo, stuId]);
+
+      await client.query('COMMIT');
+      res.json({ ok: true });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+// 10. Settings
+app.put(
+  '/api/owner/settings',
+  asyncHandler(async (req, res) => {
+    const updates = req.body || {};
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const [k, v] of Object.entries(updates)) {
+        await client.query(
+          'INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
+          [k, String(v)]
+        );
+      }
+      await client.query('COMMIT');
+      const settings = await getSettingsMap();
+      res.json({ ok: true, settings });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+// Serve static production build if available
+const distDir = path.resolve(__dirname, '..', 'dist');
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.get('/{*splat}', (_req, res) => {
+    res.sendFile(path.join(distDir, 'index.html'));
+  });
+}
+
+app.use((err, _req, res, _next) => {
+  console.error('API Error:', err);
+  res.status(500).json({ ok: false, message: 'Server database error. Dobara try karein.' });
+});
+
+await runMigrationAndSeed();
+
+app.listen(PORT, () => {
+  console.log(`The Urban Library server (Neon Postgres) running on http://localhost:${PORT}`);
+});
