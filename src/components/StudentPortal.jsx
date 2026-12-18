@@ -197,7 +197,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
         method: 'POST',
         body: JSON.stringify({
           plan_type: renewPlan,
-          shift: renewPlan === 'monthly_full' ? 'Full Day' : renewShift,
+          shift: renewPlan === 'monthly_shift' ? renewShift : 'Full Day',
           include_locker: renewLocker,
           payment_mode: paymentMode,
           utr_number: paymentMode === 'Online' ? cleanUtr : undefined,
@@ -234,8 +234,8 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
   const calcRenewAmount = () => {
     const months = renewPlan === 'quarterly' ? 3 : 1;
     let base = Number(settings.price_monthly_shift || 700);
-    if (renewPlan === 'monthly_full') base = Number(settings.price_monthly_full || 1200);
-    if (renewPlan === 'quarterly') base = Number(settings.price_quarterly || 1900);
+    if (renewPlan === 'monthly_full') base = Number(settings.price_monthly_full || 1000);
+    if (renewPlan === 'quarterly') base = Number(settings.price_quarterly || 2800);
     const lock = renewLocker ? Number(settings.locker_fee || 150) * months : 0;
     return base + lock;
   };
@@ -923,7 +923,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                     {[
                       { id: 'monthly_shift', title: 'Monthly · Shift Wise', price: settings.price_monthly_shift },
                       { id: 'monthly_full', title: 'Monthly · Full Day', price: settings.price_monthly_full },
-                      { id: 'quarterly', title: '3 Months Saver', price: settings.price_quarterly },
+                      { id: 'quarterly', title: '3 Months Saver · Full Day', price: settings.price_quarterly },
                     ].map((opt) => (
                       <button
                         key={opt.id}
@@ -940,7 +940,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                   </div>
                 </div>
 
-                {renewPlan !== 'monthly_full' && (
+                {renewPlan === 'monthly_shift' ? (
                   <div className="grid grid-cols-2 gap-2">
                     {['Morning', 'Evening'].map((s) => (
                       <button
@@ -954,6 +954,13 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                         {s}
                       </button>
                     ))}
+                  </div>
+                ) : (
+                  <div className="card-selected px-4 py-3 flex items-center justify-between text-xs">
+                    <span className="text-[#B0A99F]">Shift Included</span>
+                    <span className="font-semibold text-[#F0B04A]">
+                      Full Day ({settings.full_timing || '6:00 AM – 10:00 PM'})
+                    </span>
                   </div>
                 )}
 

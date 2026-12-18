@@ -334,16 +334,11 @@ app.post(
 
     const settings = await getSettingsMap();
     const months = plan_type === 'quarterly' ? 3 : 1;
-    const effectiveShift = plan_type === 'monthly_full' ? 'Full Day' : shift;
+    const effectiveShift = plan_type === 'monthly_shift' ? shift : 'Full Day';
 
     let baseFee = Number(settings.price_monthly_shift || 700);
-    if (plan_type === 'monthly_full') baseFee = Number(settings.price_monthly_full || 1200);
-    if (plan_type === 'quarterly') {
-      baseFee =
-        effectiveShift === 'Full Day'
-          ? Number(settings.price_monthly_full || 1200) * 3 - 300
-          : Number(settings.price_quarterly || 1900);
-    }
+    if (plan_type === 'monthly_full') baseFee = Number(settings.price_monthly_full || 1000);
+    if (plan_type === 'quarterly') baseFee = Number(settings.price_quarterly || 2800);
 
     const registrationFee = Number(settings.registration_fee || 100);
     const securityDeposit = Number(settings.security_deposit || 300);
@@ -644,16 +639,11 @@ app.post(
     const settings = await getSettingsMap();
     const months = plan_type === 'quarterly' ? 3 : 1;
     const effectiveShift =
-      plan_type === 'monthly_full' ? 'Full Day' : shift || student.shift || 'Morning';
+      plan_type === 'monthly_shift' ? shift || student.shift || 'Morning' : 'Full Day';
 
     let baseFee = Number(settings.price_monthly_shift || 700);
-    if (plan_type === 'monthly_full') baseFee = Number(settings.price_monthly_full || 1200);
-    if (plan_type === 'quarterly') {
-      baseFee =
-        effectiveShift === 'Full Day'
-          ? Number(settings.price_monthly_full || 1200) * 3 - 300
-          : Number(settings.price_quarterly || 1900);
-    }
+    if (plan_type === 'monthly_full') baseFee = Number(settings.price_monthly_full || 1000);
+    if (plan_type === 'quarterly') baseFee = Number(settings.price_quarterly || 2800);
 
     const wantsLocker = include_locker !== undefined ? include_locker : Boolean(student.locker_no);
     const lockerFee = wantsLocker ? Number(settings.locker_fee || 150) * months : 0;
@@ -951,7 +941,7 @@ app.post(
     const tempPin = generateTempPin();
     const today = getTodayStr();
     const months = plan_type === 'quarterly' ? 3 : 1;
-    const effectiveShift = plan_type === 'monthly_full' ? 'Full Day' : shift;
+    const effectiveShift = plan_type === 'monthly_shift' ? shift : 'Full Day';
     const validTill = addDaysToDateStr(today, months * 30);
     const parsedLocker = locker_no ? Number(locker_no) : null;
     const parsedSeat = seat_no ? Number(seat_no) : null;

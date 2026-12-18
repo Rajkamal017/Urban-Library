@@ -1707,8 +1707,8 @@ export default function OwnerDashboard({ activeTab, onNavigate, onSettingsUpdate
                 <div>
                   <label className="block text-xs font-medium text-[#B0A99F] mb-1">Shift</label>
                   <select
-                    value={addForm.plan_type === 'monthly_full' ? 'Full Day' : addForm.shift}
-                    disabled={addForm.plan_type === 'monthly_full'}
+                    value={addForm.plan_type === 'monthly_shift' ? addForm.shift : 'Full Day'}
+                    disabled={addForm.plan_type !== 'monthly_shift'}
                     onChange={(e) => setAddForm({ ...addForm, shift: e.target.value })}
                     className={inputCls}
                   >

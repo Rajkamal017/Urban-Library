@@ -51,7 +51,7 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
     };
   }, [settings, planType, includeLocker]);
 
-  const effectiveShift = planType === 'monthly_full' ? 'Full Day' : shift;
+  const effectiveShift = planType === 'monthly_shift' ? shift : 'Full Day';
 
   const validateForm = () => {
     if (!name.trim()) {
@@ -199,10 +199,12 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
       {/* Shift selection */}
       <div className="space-y-3">
         <h2 className="text-[17px] font-semibold text-[#F1F5F2]">Shift</h2>
-        {planType === 'monthly_full' ? (
+        {planType !== 'monthly_shift' ? (
           <div className="card-selected p-5 flex items-center justify-between">
             <div>
-              <p className="text-[13px] text-[#A4B0A8]">Full Day Access</p>
+              <p className="text-[13px] text-[#A4B0A8]">
+                {planType === 'quarterly' ? '3 Months Full Day Access' : 'Full Day Access'}
+              </p>
               <p className="text-[19px] font-bold text-[#F1F5F2] mt-0.5">
                 {settings.full_timing || '6:00 AM – 10:00 PM'}
               </p>
