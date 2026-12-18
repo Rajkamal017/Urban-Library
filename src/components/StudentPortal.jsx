@@ -26,6 +26,7 @@ import {
   formatDuration,
 } from '../lib/api';
 import DigitalIdCardModal from './DigitalIdCardModal';
+import PasswordInput from './PasswordInput';
 
 export default function StudentPortal({ studentId, activeTab, joinNotice, onDismissNotice }) {
   const [data, setData] = useState(null);
@@ -296,8 +297,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
               <label className="block text-xs font-medium text-[#B0A99F] mb-1">
                 New Personal Password *
               </label>
-              <input
-                type="password"
+              <PasswordInput
                 required
                 minLength={6}
                 value={newPw}
@@ -306,6 +306,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                   setPwError('');
                 }}
                 placeholder="At least 6 characters"
+                autoComplete="new-password"
                 className="w-full px-3.5 py-2.5 rounded-lg border border-[#322C27] bg-[#11100F] text-[#F4F2EE] text-sm focus:outline-none focus:border-[#E5A038]"
               />
             </div>
@@ -313,8 +314,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
               <label className="block text-xs font-medium text-[#B0A99F] mb-1">
                 Confirm New Password *
               </label>
-              <input
-                type="password"
+              <PasswordInput
                 required
                 minLength={6}
                 value={confirmPw}
@@ -323,6 +323,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                   setPwError('');
                 }}
                 placeholder="Re-enter new password"
+                autoComplete="new-password"
                 className="w-full px-3.5 py-2.5 rounded-lg border border-[#322C27] bg-[#11100F] text-[#F4F2EE] text-sm focus:outline-none focus:border-[#E5A038]"
               />
             </div>
@@ -1160,14 +1161,14 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                 <label className="block text-xs font-medium text-[#B0A99F] mb-1">
                   Current Password / PIN *
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   value={currentPw}
                   onChange={(e) => {
                     setCurrentPw(e.target.value);
                     setPwError('');
                   }}
+                  autoComplete="current-password"
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#322C27] bg-[#11100F] text-[#F4F2EE] text-sm focus:outline-none focus:border-[#E5A038]"
                 />
               </div>
@@ -1175,8 +1176,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                 <label className="block text-xs font-medium text-[#B0A99F] mb-1">
                   New Password (min 6 chars) *
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   minLength={6}
                   value={newPw}
@@ -1184,6 +1184,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                     setNewPw(e.target.value);
                     setPwError('');
                   }}
+                  autoComplete="new-password"
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#322C27] bg-[#11100F] text-[#F4F2EE] text-sm focus:outline-none focus:border-[#E5A038]"
                 />
               </div>
@@ -1191,8 +1192,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                 <label className="block text-xs font-medium text-[#B0A99F] mb-1">
                   Confirm New Password *
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   minLength={6}
                   value={confirmPw}
@@ -1200,6 +1200,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                     setConfirmPw(e.target.value);
                     setPwError('');
                   }}
+                  autoComplete="new-password"
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#322C27] bg-[#11100F] text-[#F4F2EE] text-sm focus:outline-none focus:border-[#E5A038]"
                 />
               </div>

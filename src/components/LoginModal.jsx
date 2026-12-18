@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, User, Shield } from 'lucide-react';
 import { apiRequest } from '../lib/api';
+import PasswordInput from './PasswordInput';
 
 export default function LoginModal({ open, onClose, onLoginSuccess }) {
   const [mode, setMode] = useState('student');
@@ -48,8 +49,8 @@ export default function LoginModal({ open, onClose, onLoginSuccess }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-md w-full p-6 space-y-5 shadow-2xl">
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center overflow-y-auto overscroll-contain p-4">
+      <div className="my-auto bg-[#171513] rounded-2xl border border-[#2A2521] max-w-md w-full p-6 space-y-5 shadow-2xl">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold text-[#F4F2EE]">Sign In</h2>
           <button
@@ -113,12 +114,13 @@ export default function LoginModal({ open, onClose, onLoginSuccess }) {
                 <label className="block text-xs font-medium text-[#A4B0A8] mb-1">
                   Password / Temp PIN
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
+                  key="student-pin"
                   required
                   value={pin}
                   onChange={(e) => setPin(e.target.value)}
                   placeholder="Password or 6-digit temp PIN"
+                  autoComplete="current-password"
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#2B362F] bg-[#111513] text-[#F1F5F2] placeholder:text-[#5F6C63] text-sm focus:outline-none focus:border-[#3B8259]"
                 />
               </div>
@@ -142,12 +144,13 @@ export default function LoginModal({ open, onClose, onLoginSuccess }) {
                 <label className="block text-xs font-medium text-[#A4B0A8] mb-1">
                   Password
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
+                  key="owner-password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter admin password"
+                  autoComplete="current-password"
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#2B362F] bg-[#111513] text-[#F1F5F2] placeholder:text-[#5F6C63] text-sm focus:outline-none focus:border-[#3B8259]"
                 />
               </div>

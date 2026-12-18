@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Check, Lock, X, Sparkles, ShieldCheck, Copy } from 'lucide-react';
 import { apiRequest, formatRupee } from '../lib/api';
+import PasswordInput from './PasswordInput';
 
 export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHome }) {
   const [planType, setPlanType] = useState('monthly_shift');
@@ -357,12 +358,12 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
             <label className="block text-xs font-medium text-[#A4B0A8] mb-1">
               Create Password / PIN *
             </label>
-            <input
-              type="password"
+            <PasswordInput
               maxLength={64}
               value={pin}
               onChange={(e) => setPin(e.target.value)}
               placeholder="Min 6 characters"
+              autoComplete="new-password"
               className="w-full px-3.5 py-2.5 rounded-lg border border-[#2B362F] bg-[#111513] text-[#F1F5F2] placeholder:text-[#5F6C63] text-sm focus:outline-none focus:border-[#3B8259]"
             />
           </div>
