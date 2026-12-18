@@ -103,6 +103,20 @@ export async function ensureSchema() {
       );
 
       ALTER TABLE payments ADD COLUMN IF NOT EXISTS utr_number TEXT;
+      ALTER TABLE payments ADD COLUMN IF NOT EXISTS razorpay_order_id TEXT;
+      ALTER TABLE payments ADD COLUMN IF NOT EXISTS razorpay_payment_id TEXT;
+
+      CREATE TABLE IF NOT EXISTS razorpay_orders (
+        order_id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        student_id INTEGER REFERENCES students(id) ON DELETE SET NULL,
+        amount INTEGER NOT NULL,
+        payload TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'created',
+        payment_id TEXT,
+        created_at TEXT NOT NULL,
+        paid_at TEXT
+      );
 
       CREATE TABLE IF NOT EXISTS attendance (
         id SERIAL PRIMARY KEY,
@@ -130,6 +144,10 @@ export async function ensureSchema() {
       CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_utr_unique
         ON payments (utr_number)
         WHERE utr_number IS NOT NULL AND status != 'rejected';
+      CREATE INDEX IF NOT EXISTS idx_payments_rp_order ON payments (razorpay_order_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_rp_payment_unique
+        ON payments (razorpay_payment_id)
+        WHERE razorpay_payment_id IS NOT NULL;
     `);
 
     // Upgrade any existing plaintext student PINs to scrypt hashes

@@ -198,11 +198,19 @@ export default function App() {
 
   const handleSuccessJoin = (student, paymentMode) => {
     saveSession({ role: 'student', studentId: student.id });
-    setJoinNotice(
-      paymentMode === 'Online'
-        ? `Welcome, ${student.name}! Your UPI UTR has been submitted for verification. Your membership will activate once the owner confirms receipt.`
-        : `Booking confirmed for ${student.name}! Please pay cash at the counter to activate your membership.`
-    );
+    if (paymentMode === 'Razorpay') {
+      setJoinNotice(
+        `Payment verified! Welcome, ${student.name} — your membership is now active.`
+      );
+    } else if (paymentMode === 'Online') {
+      setJoinNotice(
+        `Welcome, ${student.name}! Your UPI UTR has been submitted for verification. Your membership will activate once the owner confirms receipt.`
+      );
+    } else {
+      setJoinNotice(
+        `Booking confirmed for ${student.name}! Please pay cash at the counter to activate your membership.`
+      );
+    }
     setActiveTab('student-dashboard');
     fetchOverview();
   };
@@ -256,6 +264,7 @@ export default function App() {
           <PlansJoin
             settings={overview.settings}
             occupancy={overview.occupancy}
+            razorpay={overview.razorpay}
             onSuccessJoin={handleSuccessJoin}
             onBackHome={() => handleNavigate('home')}
           />

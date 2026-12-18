@@ -2,9 +2,10 @@ import React, { useState, useMemo } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Check, Lock, X, Sparkles, ShieldCheck, Copy } from 'lucide-react';
 import { apiRequest, formatRupee } from '../lib/api';
+import { openRazorpayCheckout } from '../lib/razorpay';
 import PasswordInput from './PasswordInput';
 
-export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHome }) {
+export default function PlansJoin({ settings, occupancy, razorpay, onSuccessJoin, onBackHome }) {
   const [planType, setPlanType] = useState('monthly_shift');
   const [shift, setShift] = useState('Morning');
   const [includeLocker, setIncludeLocker] = useState(false);
@@ -110,11 +111,53 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
     }
   };
 
-  const handleOnlineClick = () => {
-    if (validateForm()) {
+  const handleOnlineClick = async () => {
+    if (!validateForm()) return;
+
+    if (!razorpay?.enabled) {
       setUpiError('');
       setUtrNumber('');
       setUpiModalOpen(true);
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    try {
+      const orderRes = await apiRequest('/payments/razorpay/join-order', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: name.trim(),
+          phone: phone.trim(),
+          pin: pin.trim(),
+          exam_goal: examGoal.trim() || 'Competitive Exam',
+          plan_type: planType,
+          shift: effectiveShift,
+          include_locker: includeLocker,
+        }),
+      });
+
+      const rpRes = await openRazorpayCheckout({
+        key: orderRes.key_id,
+        orderId: orderRes.order_id,
+        amountPaise: orderRes.amount_paise,
+        title: settings.library_name || 'The Urban Library · Dhanbad',
+        description: `Membership · ${planType === 'quarterly' ? '3 Months Saver' : effectiveShift}`,
+        prefill: {
+          name: orderRes.student_name,
+          contact: orderRes.phone,
+        },
+      });
+
+      const verifyRes = await apiRequest('/payments/razorpay/verify', {
+        method: 'POST',
+        body: JSON.stringify(rpRes),
+      });
+      onSuccessJoin(verifyRes.student, 'Razorpay');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -384,7 +427,11 @@ export default function PlansJoin({ settings, occupancy, onSuccessJoin, onBackHo
             onClick={handleOnlineClick}
             className="btn-primary px-6 py-2.5 text-[14px] cursor-pointer disabled:opacity-60"
           >
-            Pay Online ({formatRupee(prices.total)})
+            {loading
+              ? 'Processing...'
+              : `Pay Online (${formatRupee(prices.total)})${
+                  razorpay?.enabled && razorpay?.mode === 'test' ? ' · Razorpay Test' : ''
+                }`}
           </button>
 
           <button

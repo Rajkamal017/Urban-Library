@@ -25,6 +25,7 @@ import {
   formatCabin,
   formatDuration,
 } from '../lib/api';
+import { openRazorpayCheckout } from '../lib/razorpay';
 import DigitalIdCardModal from './DigitalIdCardModal';
 import PasswordInput from './PasswordInput';
 
@@ -140,7 +141,7 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
     );
   }
 
-  const { student, attendance, payments, settings } = data;
+  const { student, attendance, payments, settings, razorpay } = data;
   const firstName = student.name.split(' ')[0];
   const isExpiringSoon = student.days_left >= 0 && student.days_left <= 5;
   const isExpired = student.days_left < 0;
@@ -211,6 +212,50 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
           ? 'Renewal UTR submitted! Plan will extend once the owner verifies payment.'
           : 'Renewal request submitted. Please pay cash at the counter.'
       );
+      await loadStudentData();
+    } catch (err) {
+      setRenewError(err.message);
+    } finally {
+      setRenewBusy(false);
+    }
+  };
+
+  const handleRenewOnline = async () => {
+    setRenewError('');
+    if (!razorpay?.enabled) {
+      setRenewStep('upi');
+      return;
+    }
+    setRenewBusy(true);
+    try {
+      const orderRes = await apiRequest(`/student/${student.id}/razorpay-order`, {
+        method: 'POST',
+        body: JSON.stringify({
+          plan_type: renewPlan,
+          shift: renewPlan === 'monthly_shift' ? renewShift : 'Full Day',
+          include_locker: renewLocker,
+        }),
+      });
+
+      const rpRes = await openRazorpayCheckout({
+        key: orderRes.key_id,
+        orderId: orderRes.order_id,
+        amountPaise: orderRes.amount_paise,
+        title: settings.library_name || 'The Urban Library · Dhanbad',
+        description: `Plan Renewal · ${renewPlan === 'quarterly' ? '3 Months Saver' : renewPlan === 'monthly_full' ? 'Full Day' : renewShift}`,
+        prefill: {
+          name: orderRes.student_name,
+          contact: orderRes.phone,
+        },
+      });
+
+      await apiRequest('/payments/razorpay/verify', {
+        method: 'POST',
+        body: JSON.stringify(rpRes),
+      });
+      setRenewOpen(false);
+      setRenewStep('choose');
+      setToast('Payment verified via Razorpay! Membership renewed.');
       await loadStudentData();
     } catch (err) {
       setRenewError(err.message);
@@ -991,13 +1036,12 @@ export default function StudentPortal({ studentId, activeTab, joinNotice, onDism
                   <button
                     type="button"
                     disabled={renewBusy}
-                    onClick={() => {
-                      setRenewError('');
-                      setRenewStep('upi');
-                    }}
+                    onClick={handleRenewOnline}
                     className="btn-primary flex-1 py-2.5 text-sm cursor-pointer disabled:opacity-60"
                   >
-                    Pay Online
+                    {renewBusy
+                      ? 'Opening...'
+                      : `Pay Online${razorpay?.enabled && razorpay?.mode === 'test' ? ' (Test)' : ''}`}
                   </button>
                   <button
                     type="button"

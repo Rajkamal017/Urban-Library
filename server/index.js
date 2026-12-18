@@ -20,19 +20,48 @@ import {
   verifyOwnerCredentials,
   verifyPin,
 } from './auth.js';
+import {
+  createRazorpayOrder,
+  getRazorpayPublicConfig,
+  verifyRazorpayPaymentSignature,
+  verifyRazorpayWebhookSignature,
+} from './razorpay.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.PORT || 3001;
 
-app.set('trust proxy', 1);
-app.use(cors({ origin: true, credentials: true }));
-app.use(express.json());
-app.use(attachAuth);
-
 function asyncHandler(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 }
+
+app.set('trust proxy', 1);
+app.use(cors({ origin: true, credentials: true }));
+
+// Razorpay webhook needs exact raw JSON body for HMAC verification
+app.post(
+  '/api/webhooks/razorpay',
+  express.raw({ type: 'application/json' }),
+  asyncHandler(async (req, res) => {
+    const signature = req.headers['x-razorpay-signature'];
+    if (!verifyRazorpayWebhookSignature(req.body, signature)) {
+      return res.status(401).json({ ok: false, message: 'Invalid Razorpay webhook signature.' });
+    }
+    const event = JSON.parse(req.body.toString('utf8'));
+    if (event?.event === 'payment.captured' || event?.event === 'order.paid') {
+      const payEntity = event?.payload?.payment?.entity;
+      const orderId = payEntity?.order_id || event?.payload?.order?.entity?.id;
+      const paymentId = payEntity?.id;
+      if (orderId && paymentId) {
+        await fulfillRazorpayOrder(orderId, paymentId);
+      }
+    }
+    res.json({ ok: true });
+  })
+);
+
+app.use(express.json());
+app.use(attachAuth);
 
 app.get(
   '/api/health',
@@ -113,6 +142,265 @@ function formatPlanLabel(planType) {
   return 'Monthly · Shift Wise';
 }
 
+function calculatePlanBaseFee(settings, planType) {
+  if (planType === 'monthly_full') return Number(settings.price_monthly_full || 1000);
+  if (planType === 'quarterly') return Number(settings.price_quarterly || 2800);
+  return Number(settings.price_monthly_shift || 700);
+}
+
+async function prepareJoinPayload(body) {
+  const {
+    name,
+    phone,
+    pin = '1234',
+    exam_goal = 'Competitive Exam',
+    plan_type = 'monthly_shift',
+    shift = 'Morning',
+    include_locker = false,
+  } = body || {};
+
+  if (!name || !name.trim()) {
+    return { errorStatus: 400, errorMessage: 'Please enter your full name.' };
+  }
+  const cleanPhone = String(phone || '').replace(/\D/g, '').slice(-10);
+  if (cleanPhone.length < 10) {
+    return { errorStatus: 400, errorMessage: 'Please enter a valid 10-digit mobile number.' };
+  }
+  const pinCheck = validateNewPassword(pin);
+  if (!pinCheck.ok) {
+    return { errorStatus: 400, errorMessage: pinCheck.message };
+  }
+
+  const { rows: existing } = await pool.query('SELECT id FROM students WHERE phone = $1', [
+    cleanPhone,
+  ]);
+  if (existing.length > 0) {
+    return {
+      errorStatus: 409,
+      errorMessage: 'This mobile number is already registered. Please sign in to renew.',
+    };
+  }
+
+  const settings = await getSettingsMap();
+  const months = plan_type === 'quarterly' ? 3 : 1;
+  const effectiveShift = plan_type === 'monthly_shift' ? shift : 'Full Day';
+  const baseFee = calculatePlanBaseFee(settings, plan_type);
+  const registrationFee = Number(settings.registration_fee || 100);
+  const securityDeposit = Number(settings.security_deposit || 300);
+  const lockerFee = include_locker ? Number(settings.locker_fee || 150) * months : 0;
+  const totalAmount = baseFee + registrationFee + securityDeposit + lockerFee;
+
+  return {
+    data: {
+      name: name.trim(),
+      phone: cleanPhone,
+      pinHash: hashPin(pinCheck.value),
+      exam_goal: String(exam_goal || '').trim() || 'Competitive Exam',
+      plan_type,
+      effectiveShift,
+      months,
+      include_locker: Boolean(include_locker),
+      baseFee,
+      registrationFee,
+      securityDeposit,
+      lockerFee,
+      totalAmount,
+    },
+  };
+}
+
+async function allocateFreeLocker(client, studentId) {
+  const { rows: freeRows } = await client.query(
+    "SELECT locker_no FROM lockers WHERE status = 'available' ORDER BY locker_no ASC LIMIT 1 FOR UPDATE SKIP LOCKED"
+  );
+  if (!freeRows[0]) return null;
+  const lockerNo = freeRows[0].locker_no;
+  await client.query("UPDATE lockers SET student_id = $1, status = 'occupied' WHERE locker_no = $2", [
+    studentId,
+    lockerNo,
+  ]);
+  return lockerNo;
+}
+
+async function fulfillRazorpayOrder(orderId, paymentId) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: ordRows } = await client.query(
+      'SELECT * FROM razorpay_orders WHERE order_id = $1 FOR UPDATE',
+      [orderId]
+    );
+    const order = ordRows[0];
+    if (!order) {
+      await client.query('ROLLBACK');
+      const err = new Error('Razorpay order not found.');
+      err.status = 404;
+      throw err;
+    }
+
+    if (order.status === 'paid') {
+      let existingStudent = null;
+      if (order.student_id) {
+        const { rows: stuRows } = await client.query('SELECT * FROM students WHERE id = $1', [
+          order.student_id,
+        ]);
+        existingStudent = stuRows[0] || null;
+      }
+      await client.query('COMMIT');
+      return {
+        kind: order.kind,
+        student: sanitizeStudent(existingStudent),
+        amount: order.amount,
+        alreadyProcessed: true,
+      };
+    }
+
+    const payload = JSON.parse(order.payload);
+    const today = getTodayStr();
+    const nowIso = new Date().toISOString();
+    let finalStudent = null;
+
+    if (order.kind === 'join') {
+      const { rows: existingPhone } = await client.query(
+        'SELECT * FROM students WHERE phone = $1 FOR UPDATE',
+        [payload.phone]
+      );
+      if (existingPhone.length > 0) {
+        await client.query('ROLLBACK');
+        const err = new Error('This mobile number is already registered.');
+        err.status = 409;
+        throw err;
+      }
+
+      const validTill = addDaysToDateStr(today, payload.months * 30);
+      const { rows: stuRows } = await client.query(
+        `INSERT INTO students (name, phone, pin, exam_goal, plan_type, shift, seat_no, locker_no, valid_till, status, whatsapp_reminder, joined_at)
+         VALUES ($1, $2, $3, $4, $5, $6, NULL, NULL, $7, 'active', 1, $8)
+         RETURNING *`,
+        [
+          payload.name,
+          payload.phone,
+          payload.pinHash,
+          payload.exam_goal,
+          payload.plan_type,
+          payload.effectiveShift,
+          validTill,
+          today,
+        ]
+      );
+      finalStudent = stuRows[0];
+
+      if (payload.include_locker) {
+        const lockerNo = await allocateFreeLocker(client, finalStudent.id);
+        if (lockerNo) {
+          const { rows: updated } = await client.query(
+            'UPDATE students SET locker_no = $1 WHERE id = $2 RETURNING *',
+            [lockerNo, finalStudent.id]
+          );
+          finalStudent = updated[0];
+        }
+      }
+
+      await client.query(
+        `INSERT INTO payments (student_id, student_name, amount, base_fee, registration_fee, security_deposit, locker_fee, mode, status, plan_label, shift, months, utr_number, razorpay_order_id, razorpay_payment_id, note, created_at, paid_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'Online', 'paid', $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+        [
+          finalStudent.id,
+          finalStudent.name,
+          payload.totalAmount,
+          payload.baseFee,
+          payload.registrationFee,
+          payload.securityDeposit,
+          payload.lockerFee,
+          formatPlanLabel(payload.plan_type),
+          payload.effectiveShift,
+          payload.months,
+          paymentId,
+          orderId,
+          paymentId,
+          `Razorpay Payment (${paymentId})`,
+          nowIso,
+          nowIso,
+        ]
+      );
+
+      await client.query(
+        "UPDATE razorpay_orders SET status = 'paid', student_id = $1, payment_id = $2, paid_at = $3 WHERE order_id = $4",
+        [finalStudent.id, paymentId, nowIso, orderId]
+      );
+    } else {
+      const { rows: stuRows } = await client.query('SELECT * FROM students WHERE id = $1 FOR UPDATE', [
+        order.student_id,
+      ]);
+      const student = stuRows[0];
+      if (!student) {
+        await client.query('ROLLBACK');
+        const err = new Error('Student not found for renewal.');
+        err.status = 404;
+        throw err;
+      }
+
+      let assignedLocker = student.locker_no;
+      if (payload.wantsLocker && !assignedLocker) {
+        assignedLocker = await allocateFreeLocker(client, student.id);
+      }
+
+      const baseDate =
+        student.status === 'pending_cash' || student.status === 'pending_verification'
+          ? student.valid_till
+          : student.valid_till && student.valid_till > today
+          ? student.valid_till
+          : today;
+      const nextValid = addDaysToDateStr(baseDate, payload.months * 30);
+
+      const { rows: updated } = await client.query(
+        "UPDATE students SET plan_type = $1, shift = $2, locker_no = $3, valid_till = $4, status = 'active' WHERE id = $5 RETURNING *",
+        [payload.plan_type, payload.effectiveShift, assignedLocker, nextValid, student.id]
+      );
+      finalStudent = updated[0];
+
+      await client.query(
+        `INSERT INTO payments (student_id, student_name, amount, base_fee, registration_fee, security_deposit, locker_fee, mode, status, plan_label, shift, months, utr_number, razorpay_order_id, razorpay_payment_id, note, created_at, paid_at)
+         VALUES ($1, $2, $3, $4, 0, 0, $5, 'Online', 'paid', $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+        [
+          finalStudent.id,
+          finalStudent.name,
+          payload.totalAmount,
+          payload.baseFee,
+          payload.lockerFee,
+          formatPlanLabel(payload.plan_type),
+          payload.effectiveShift,
+          payload.months,
+          paymentId,
+          orderId,
+          paymentId,
+          `Renewal Razorpay (${paymentId})`,
+          nowIso,
+          nowIso,
+        ]
+      );
+
+      await client.query(
+        "UPDATE razorpay_orders SET status = 'paid', payment_id = $1, paid_at = $2 WHERE order_id = $3",
+        [paymentId, nowIso, orderId]
+      );
+    }
+
+    await client.query('COMMIT');
+    return {
+      kind: order.kind,
+      student: sanitizeStudent(finalStudent),
+      amount: order.amount,
+      alreadyProcessed: false,
+    };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 function validateUtr(utr) {
   const clean = String(utr || '').replace(/\s+/g, '');
   if (!/^\d{12}$/.test(clean)) {
@@ -178,7 +466,7 @@ app.get(
   asyncHandler(async (_req, res) => {
     const settings = await getSettingsMap();
     const occupancy = await computeOccupancy(settings);
-    res.json({ settings, occupancy });
+    res.json({ settings, occupancy, razorpay: getRazorpayPublicConfig() });
   })
 );
 
@@ -425,6 +713,67 @@ app.post(
   })
 );
 
+// 3b. Razorpay Public Join Order & Signature Verification
+app.post(
+  '/api/payments/razorpay/join-order',
+  asyncHandler(async (req, res) => {
+    const rpConfig = getRazorpayPublicConfig();
+    if (!rpConfig.enabled) {
+      return res.status(503).json({ ok: false, message: 'Razorpay is not configured on the server.' });
+    }
+
+    const prep = await prepareJoinPayload(req.body);
+    if (prep.errorStatus) {
+      return res.status(prep.errorStatus).json({ ok: false, message: prep.errorMessage });
+    }
+
+    const d = prep.data;
+    const order = await createRazorpayOrder({
+      amountRupees: d.totalAmount,
+      receipt: `join_${d.phone}_${Date.now()}`,
+      notes: { kind: 'join', phone: d.phone, plan_type: d.plan_type },
+    });
+
+    await pool.query(
+      `INSERT INTO razorpay_orders (order_id, kind, student_id, amount, payload, status, created_at)
+       VALUES ($1, 'join', NULL, $2, $3, 'created', $4)`,
+      [order.id, d.totalAmount, JSON.stringify(d), new Date().toISOString()]
+    );
+
+    res.json({
+      ok: true,
+      key_id: rpConfig.key_id,
+      order_id: order.id,
+      amount_paise: order.amount,
+      amount: d.totalAmount,
+      student_name: d.name,
+      phone: d.phone,
+    });
+  })
+);
+
+app.post(
+  '/api/payments/razorpay/verify',
+  asyncHandler(async (req, res) => {
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
+    if (
+      !verifyRazorpayPaymentSignature({
+        orderId: razorpay_order_id,
+        paymentId: razorpay_payment_id,
+        signature: razorpay_signature,
+      })
+    ) {
+      return res.status(400).json({ ok: false, message: 'Payment signature verification failed.' });
+    }
+
+    const result = await fulfillRazorpayOrder(razorpay_order_id, razorpay_payment_id);
+    if (result.kind === 'join' && result.student?.id) {
+      setSessionCookie(req, res, { role: 'student', studentId: result.student.id });
+    }
+    res.json({ ok: true, ...result });
+  })
+);
+
 // 4. Protected Student Portal Routes
 app.get(
   '/api/student/:id',
@@ -480,6 +829,7 @@ app.get(
       payments: paymentsRes.rows,
       settings,
       occupancy,
+      razorpay: getRazorpayPublicConfig(),
     });
   })
 );
@@ -701,6 +1051,65 @@ app.post(
     } finally {
       client.release();
     }
+  })
+);
+
+app.post(
+  '/api/student/:id/razorpay-order',
+  requireSelfOrOwner,
+  asyncHandler(async (req, res) => {
+    const rpConfig = getRazorpayPublicConfig();
+    if (!rpConfig.enabled) {
+      return res.status(503).json({ ok: false, message: 'Razorpay is not configured on the server.' });
+    }
+
+    const id = Number(req.params.id);
+    const { plan_type = 'monthly_shift', shift, include_locker } = req.body || {};
+
+    const { rows: stuRows } = await pool.query('SELECT * FROM students WHERE id = $1', [id]);
+    const student = stuRows[0];
+    if (!student) return res.status(404).json({ ok: false, message: 'Student not found.' });
+
+    const settings = await getSettingsMap();
+    const months = plan_type === 'quarterly' ? 3 : 1;
+    const effectiveShift =
+      plan_type === 'monthly_shift' ? shift || student.shift || 'Morning' : 'Full Day';
+    const baseFee = calculatePlanBaseFee(settings, plan_type);
+    const wantsLocker = include_locker !== undefined ? Boolean(include_locker) : Boolean(student.locker_no);
+    const lockerFee = wantsLocker ? Number(settings.locker_fee || 150) * months : 0;
+    const totalAmount = baseFee + lockerFee;
+
+    const order = await createRazorpayOrder({
+      amountRupees: totalAmount,
+      receipt: `renew_${id}_${Date.now()}`,
+      notes: { kind: 'renew', student_id: String(id), plan_type },
+    });
+
+    const payload = {
+      plan_type,
+      effectiveShift,
+      months,
+      wantsLocker,
+      baseFee,
+      lockerFee,
+      totalAmount,
+    };
+
+    await pool.query(
+      `INSERT INTO razorpay_orders (order_id, kind, student_id, amount, payload, status, created_at)
+       VALUES ($1, 'renew', $2, $3, $4, 'created', $5)`,
+      [order.id, id, totalAmount, JSON.stringify(payload), new Date().toISOString()]
+    );
+
+    res.json({
+      ok: true,
+      key_id: rpConfig.key_id,
+      order_id: order.id,
+      amount_paise: order.amount,
+      amount: totalAmount,
+      student_name: student.name,
+      phone: student.phone,
+    });
   })
 );
 
