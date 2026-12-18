@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { LogOut, X } from 'lucide-react';
 import Navbar from './components/Navbar';
 import PublicHome from './components/PublicHome';
 import PlansJoin from './components/PlansJoin';
@@ -75,6 +76,8 @@ export default function App() {
   });
 
   const [loginOpen, setLoginOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
   const [joinNotice, setJoinNotice] = useState('');
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
@@ -186,15 +189,20 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    if (logoutBusy) return;
+    setLogoutBusy(true);
     try {
       await apiRequest('/auth/logout', { method: 'POST' });
     } catch {
       // ignore
+    } finally {
+      setLogoutBusy(false);
+      setLogoutConfirmOpen(false);
+      saveSession(null);
+      setJoinNotice('');
+      setActiveTab('home');
+      fetchOverview();
     }
-    saveSession(null);
-    setJoinNotice('');
-    setActiveTab('home');
-    fetchOverview();
   };
 
   const role = session?.role || null;
@@ -211,7 +219,7 @@ export default function App() {
         onToggleTheme={toggleTheme}
         onNavigate={handleNavigate}
         onOpenLogin={() => setLoginOpen(true)}
-        onLogout={handleLogout}
+        onLogout={() => setLogoutConfirmOpen(true)}
       />
 
       <main className="flex-1">
@@ -277,6 +285,67 @@ export default function App() {
         onClose={() => setLoginOpen(false)}
         onLoginSuccess={handleLoginSuccess}
       />
+
+      {logoutConfirmOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center overflow-y-auto overscroll-contain p-4"
+          onClick={() => !logoutBusy && setLogoutConfirmOpen(false)}
+        >
+          <div
+            className="my-auto bg-[#171513] rounded-2xl border border-[#2A2521] max-w-sm w-full p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-red-950/50 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0">
+                  <LogOut size={18} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-[#F4F2EE]">Confirm Logout</h3>
+                  <p className="text-xs text-[#B0A99F] mt-0.5">
+                    {role === 'owner'
+                      ? 'Sign out of Owner Dashboard?'
+                      : 'Sign out of Student Portal?'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={logoutBusy}
+                onClick={() => setLogoutConfirmOpen(false)}
+                className="p-1 text-[#B0A99F] hover:text-[#F4F2EE] cursor-pointer disabled:opacity-50"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <p className="text-xs text-[#B0A99F] leading-relaxed">
+              {role === 'owner'
+                ? 'Are you sure you want to log out from the Admin / Owner Dashboard? You will need your owner password to sign back in.'
+                : 'Are you sure you want to log out from your Student Portal? You will need your mobile number and password to sign back in.'}
+            </p>
+
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={logoutBusy}
+                onClick={() => setLogoutConfirmOpen(false)}
+                className="btn-outline flex-1 py-2.5 text-xs font-medium cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={logoutBusy}
+                onClick={handleLogout}
+                className="flex-1 py-2.5 text-xs font-semibold rounded-[10px] bg-[#D9383A] hover:bg-[#E04F51] text-white transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {logoutBusy ? 'Logging out...' : 'Yes, Logout'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {installGuideOpen && (
         <div
