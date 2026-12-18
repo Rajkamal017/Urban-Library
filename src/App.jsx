@@ -79,7 +79,9 @@ export default function App() {
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [joinNotice, setJoinNotice] = useState('');
-  const [installPrompt, setInstallPrompt] = useState(null);
+  const [installPrompt, setInstallPrompt] = useState(() =>
+    typeof window !== 'undefined' ? window.__deferredInstallPrompt || null : null
+  );
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const [isStandalone, setIsStandalone] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -90,28 +92,45 @@ export default function App() {
   });
 
   useEffect(() => {
+    if (window.__deferredInstallPrompt) {
+      setInstallPrompt(window.__deferredInstallPrompt);
+    }
     const onBeforeInstall = (e) => {
       e.preventDefault();
+      window.__deferredInstallPrompt = e;
       setInstallPrompt(e);
     };
+    const onReady = () => {
+      if (window.__deferredInstallPrompt) {
+        setInstallPrompt(window.__deferredInstallPrompt);
+      }
+    };
     const onInstalled = () => {
+      window.__deferredInstallPrompt = null;
       setInstallPrompt(null);
       setIsStandalone(true);
       setInstallGuideOpen(false);
     };
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('urban-install-ready', onReady);
     window.addEventListener('appinstalled', onInstalled);
+    window.addEventListener('urban-app-installed', onInstalled);
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('urban-install-ready', onReady);
       window.removeEventListener('appinstalled', onInstalled);
+      window.removeEventListener('urban-app-installed', onInstalled);
     };
   }, []);
 
   const handleInstallApp = async () => {
-    if (installPrompt) {
-      installPrompt.prompt();
-      const choice = await installPrompt.userChoice.catch(() => null);
-      if (choice?.outcome === 'accepted') {
+    const promptEvent = installPrompt || window.__deferredInstallPrompt;
+    if (promptEvent) {
+      try {
+        await promptEvent.prompt();
+        await promptEvent.userChoice.catch(() => null);
+      } finally {
+        window.__deferredInstallPrompt = null;
         setInstallPrompt(null);
       }
       return;
@@ -349,11 +368,11 @@ export default function App() {
 
       {installGuideOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center overflow-y-auto overscroll-contain p-4"
           onClick={() => setInstallGuideOpen(false)}
         >
           <div
-            className="bg-[#171513] rounded-2xl border border-[#2A2521] max-w-md w-full p-6 space-y-4 shadow-2xl"
+            className="my-auto bg-[#171513] rounded-2xl border border-[#2A2521] max-w-md w-full p-6 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -375,7 +394,7 @@ export default function App() {
 
             <div className="space-y-3 text-xs text-[#B0A99F]">
               <div className="p-3.5 rounded-xl bg-[#0D0C0B] border border-[#2A2521] space-y-1">
-                <p className="font-semibold text-[#F0B04A]">Android (Chrome / Edge)</p>
+                <p className="font-semibold text-[#F0B04A]">Android (Chrome / Edge / Samsung)</p>
                 <p>
                   Tap the browser menu <strong className="text-[#F4F2EE]">⋮</strong> at top-right →
                   select <strong className="text-[#F4F2EE]">Add to Home screen</strong> or{' '}
@@ -387,6 +406,12 @@ export default function App() {
                 <p>
                   Tap the <strong className="text-[#F4F2EE]">Share</strong> button at the bottom →
                   scroll down and tap <strong className="text-[#F4F2EE]">Add to Home Screen</strong>.
+                </p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#0D0C0B] border border-[#2A2521] space-y-1">
+                <p className="font-semibold text-[#6EE7B7]">Desktop (Chrome / Edge)</p>
+                <p>
+                  Click the <strong className="text-[#F4F2EE]">Install icon</strong> at the right side of the address bar (or menu <strong className="text-[#F4F2EE]">⋮</strong> → <strong className="text-[#F4F2EE]">Cast, save, and share</strong> → <strong className="text-[#F4F2EE]">Install Urban Library</strong>).
                 </p>
               </div>
             </div>
