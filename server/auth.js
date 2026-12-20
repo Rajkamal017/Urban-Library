@@ -15,6 +15,20 @@ export function generateTempPin() {
   return String(crypto.randomInt(100000, 1000000));
 }
 
+export function validateSixDigitPin(secret) {
+  const val = String(secret || '').trim();
+  if (!/^\d{6}$/.test(val)) {
+    return { ok: false, message: 'PIN must be exactly 6 numeric digits (0–9).' };
+  }
+  if (/^(\d)\1{5}$/.test(val) || val === '123456' || val === '654321') {
+    return {
+      ok: false,
+      message: 'This 6-digit PIN is too common. Please choose a stronger PIN.',
+    };
+  }
+  return { ok: true, value: val };
+}
+
 export function validateNewPassword(secret) {
   const val = String(secret || '').trim();
   if (val.length < 6 || val.length > 64) {

@@ -17,6 +17,7 @@ import {
   requireSelfOrOwner,
   setSessionCookie,
   validateNewPassword,
+  validateSixDigitPin,
   verifyOwnerCredentials,
   verifyPin,
 } from './auth.js';
@@ -166,7 +167,7 @@ async function prepareJoinPayload(body) {
   if (cleanPhone.length < 10) {
     return { errorStatus: 400, errorMessage: 'Please enter a valid 10-digit mobile number.' };
   }
-  const pinCheck = validateNewPassword(pin);
+  const pinCheck = validateSixDigitPin(pin);
   if (!pinCheck.ok) {
     return { errorStatus: 400, errorMessage: pinCheck.message };
   }
@@ -582,7 +583,7 @@ app.post(
     if (cleanPhone.length < 10) {
       return res.status(400).json({ ok: false, message: 'Please enter a valid 10-digit mobile number.' });
     }
-    const pinCheck = validateNewPassword(pin);
+    const pinCheck = validateSixDigitPin(pin);
     if (!pinCheck.ok) {
       return res.status(400).json({ ok: false, message: pinCheck.message });
     }

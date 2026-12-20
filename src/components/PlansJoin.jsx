@@ -64,8 +64,12 @@ export default function PlansJoin({ settings, occupancy, razorpay, onSuccessJoin
       setError('Please enter a valid 10-digit WhatsApp/mobile number.');
       return false;
     }
-    if (pin.trim().length < 6) {
-      setError('Please create a login password / PIN with at least 6 characters.');
+    if (!/^\d{6}$/.test(pin)) {
+      setError('Please enter a valid 6-digit numeric PIN (digits 0–9 only).');
+      return false;
+    }
+    if (/^(\d)\1{5}$/.test(pin) || pin === '123456' || pin === '654321') {
+      setError('This 6-digit PIN is too common. Please choose a stronger PIN.');
       return false;
     }
     setError('');
@@ -401,13 +405,15 @@ export default function PlansJoin({ settings, occupancy, razorpay, onSuccessJoin
           </div>
           <div>
             <label className="block text-xs font-medium text-[#A4B0A8] mb-1">
-              Create Password / PIN *
+              Create 6-Digit PIN *
             </label>
             <PasswordInput
-              maxLength={64}
+              inputMode="numeric"
+              maxLength={6}
+              pattern="\d{6}"
               value={pin}
-              onChange={(e) => setPin(e.target.value)}
-              placeholder="Min 6 characters"
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="6-digit PIN (0–9 only)"
               autoComplete="new-password"
               className="w-full px-3.5 py-2.5 rounded-lg border border-[#2B362F] bg-[#111513] text-[#F1F5F2] placeholder:text-[#5F6C63] text-sm focus:outline-none focus:border-[#3B8259]"
             />
